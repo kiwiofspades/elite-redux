@@ -113,6 +113,7 @@ describe.skipIf(!RUN)("StarterSelectUiHandler starter grid (runtime)", () => {
     lastSpecies: unknown;
     cursor: number;
     switchFamilyTile(sp: unknown, form: number): void;
+    getFamilyCycleEntries(sp: unknown): { species: { speciesId: number }; formIndex: number }[] | null;
     starterContainerById: Map<number, { species: unknown }>;
     updateStarters(): void;
   };
@@ -291,6 +292,62 @@ describe.skipIf(!RUN)("StarterSelectUiHandler starter grid (runtime)", () => {
       seen.push(I().filteredStarterContainers[index].species.speciesId);
     }
     expect(new Set(seen).size).toBe(3);
+  });
+
+  it("a Redux family cycles Normal then Redux once, through the Redux species, even with every vanilla form owned (Sandbox)", async () => {
+    await open(false);
+    for (const id of [SpeciesId.PSYDUCK, ErSpeciesId.PSYDUCK_REDUX, SpeciesId.WEEDLE, ErSpeciesId.WEEDLE_REDUX]) {
+      const full = allSpecies.find(s => s.speciesId === id)!.getFullUnlocksData();
+      game.scene.gameData.dexData[id].caughtAttr = full;
+      game.scene.gameData.dexData[id].seenAttr = full;
+    }
+    handler.show([() => {}]);
+    for (const [base, redux] of [
+      [SpeciesId.PSYDUCK, ErSpeciesId.PSYDUCK_REDUX],
+      [SpeciesId.WEEDLE, ErSpeciesId.WEEDLE_REDUX],
+    ]) {
+      const entries = I().getFamilyCycleEntries(I().starterContainerById.get(base)!.species)!;
+      expect(entries.map(e => [e.species.speciesId, e.formIndex])).toEqual([
+        [base, 0],
+        [redux, 0],
+      ]);
+    }
+  });
+
+  it("a vanilla member owned only in its redux form, with that form saved, does not bring the duplicate back", async () => {
+    await open(false);
+    const psyduck = allSpecies.find(s => s.speciesId === SpeciesId.PSYDUCK)!;
+    const reduxForm = psyduck.forms.findIndex(f => f.formKey === "redux");
+    expect(reduxForm).toBeGreaterThan(0);
+    const base = DexAttr.NON_SHINY | DexAttr.MALE | DexAttr.DEFAULT_VARIANT;
+    game.scene.gameData.dexData[SpeciesId.PSYDUCK].caughtAttr = base | game.scene.gameData.getFormAttr(reduxForm);
+    game.scene.gameData.dexData[SpeciesId.PSYDUCK].seenAttr = game.scene.gameData.dexData[SpeciesId.PSYDUCK].caughtAttr;
+    const rdx = allSpecies.find(s => s.speciesId === ErSpeciesId.PSYDUCK_REDUX)!.getFullUnlocksData();
+    game.scene.gameData.dexData[ErSpeciesId.PSYDUCK_REDUX].caughtAttr = rdx;
+    game.scene.gameData.dexData[ErSpeciesId.PSYDUCK_REDUX].seenAttr = rdx;
+    handler.show([() => {}]);
+    (handler as unknown as { starterPreferences: Record<number, { form?: number }> }).starterPreferences[
+      SpeciesId.PSYDUCK
+    ] = { form: reduxForm };
+    const entries = I().getFamilyCycleEntries(I().starterContainerById.get(SpeciesId.PSYDUCK)!.species)!;
+    expect(entries.map(e => [e.species.speciesId, e.formIndex])).toEqual([
+      [SpeciesId.PSYDUCK, 0],
+      [ErSpeciesId.PSYDUCK_REDUX, 0],
+    ]);
+    // Viewed from the Redux member, the vanilla member owned only as a duplicate is skipped.
+    const fromRdx = I().getFamilyCycleEntries(I().starterContainerById.get(ErSpeciesId.PSYDUCK_REDUX)!.species);
+    expect(fromRdx).toBeNull();
+  });
+
+  it("without the Redux species owned, the vanilla redux form stays the one Redux stop", async () => {
+    await open(false);
+    const full = allSpecies.find(s => s.speciesId === SpeciesId.PSYDUCK)!.getFullUnlocksData();
+    game.scene.gameData.dexData[SpeciesId.PSYDUCK].caughtAttr = full;
+    game.scene.gameData.dexData[SpeciesId.PSYDUCK].seenAttr = full;
+    game.scene.gameData.dexData[ErSpeciesId.PSYDUCK_REDUX].caughtAttr = 0n;
+    handler.show([() => {}]);
+    const entries = I().getFamilyCycleEntries(I().starterContainerById.get(SpeciesId.PSYDUCK)!.species)!;
+    expect(entries.map(e => e.species.speciesId)).toEqual([SpeciesId.PSYDUCK, SpeciesId.PSYDUCK]);
   });
 
   it("stepping onto another family member keeps its saved form and tera", async () => {
