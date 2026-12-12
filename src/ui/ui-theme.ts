@@ -1,23 +1,9 @@
 import { globalScene } from "#app/global-scene";
 import { legacyCompatibleImages } from "#app/scene-base";
 import { UiTheme } from "#enums/ui-theme";
+import { getWindowVariantSuffix, WindowVariant } from "#enums/window-variant";
 
-export enum WindowVariant {
-  NORMAL,
-  THIN,
-  XTHIN,
-}
-
-export function getWindowVariantSuffix(windowVariant: WindowVariant): string {
-  switch (windowVariant) {
-    case WindowVariant.THIN:
-      return "_thin";
-    case WindowVariant.XTHIN:
-      return "_xthin";
-    default:
-      return "";
-  }
-}
+export { getWindowVariantSuffix, WindowVariant };
 
 const windowTypeControlColors = {
   [UiTheme.DEFAULT]: {

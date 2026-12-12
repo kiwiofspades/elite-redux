@@ -1,6 +1,8 @@
 import { globalScene } from "#app/global-scene";
+import { getBiomeHasProps } from "#data/biome-props";
+import { ensureBiomeCoreAssetsLoaded } from "#data/elite-redux/er-deferred-assets";
 import type { BiomeId } from "#enums/biome-id";
-import { getBiomeHasProps, getBiomeKey } from "#field/arena";
+import { getBiomeKey } from "#field/arena";
 import { randSeedInt } from "#utils/common";
 
 // TODO: this needs documentation
@@ -19,6 +21,7 @@ export class ArenaBase extends Phaser.GameObjects.Container {
   public baseMiddle: Phaser.GameObjects.Sprite | null = null;
   private static readonly PAD_MIDDLE_PX = 6;
   public props: Phaser.GameObjects.Sprite[];
+  private pendingBiome: BiomeId | null = null;
 
   constructor(player: boolean) {
     super(globalScene, 0, 0);
@@ -43,10 +46,45 @@ export class ArenaBase extends Phaser.GameObjects.Container {
     }
   }
 
-  setBiome(biome: BiomeId, propValue?: number): void {
+  setBiome(biome: BiomeId, propValue?: number, allowDefer = true): void {
     const hasProps = getBiomeHasProps(biome);
     const biomeKey = getBiomeKey(biome);
     const baseKey = `${biomeKey}_${this.player ? "a" : "b"}`;
+
+    const textures = globalScene?.textures;
+    if (allowDefer && textures && typeof textures.exists === "function") {
+      let missing = !textures.exists(baseKey);
+      if (!missing && !this.player && hasProps) {
+        for (let p = 1; p <= 3; p++) {
+          if (!textures.exists(`${biomeKey}_b_${p}`)) {
+            missing = true;
+            break;
+          }
+        }
+      }
+      if (missing) {
+        let preservedPropValue = propValue;
+        if (!this.player && preservedPropValue === undefined) {
+          globalScene.executeWithSeedOffset(
+            () => {
+              preservedPropValue = hasProps ? randSeedInt(8) : 0;
+            },
+            globalScene.currentBattle?.waveIndex || 0,
+            globalScene.waveSeed,
+          );
+          this.propValue = preservedPropValue!;
+        }
+        this.pendingBiome = biome;
+        ensureBiomeCoreAssetsLoaded(globalScene, biome, () => {
+          if (this.pendingBiome === biome && this.scene) {
+            this.pendingBiome = null;
+            this.setBiome(biome, preservedPropValue, false);
+          }
+        });
+        return;
+      }
+    }
+    this.pendingBiome = null;
 
     if (biome !== this.biome) {
       this.base.setTexture(baseKey);
@@ -75,7 +113,10 @@ export class ArenaBase extends Phaser.GameObjects.Container {
       if (this.baseMirror && this.baseMiddle) {
         const h = this.base.height;
         const mid = ArenaBase.PAD_MIDDLE_PX;
-        this.baseMiddle.setTexture(baseKey).setScale(1, mid).setY(h - (h - 1) * mid);
+        this.baseMiddle
+          .setTexture(baseKey)
+          .setScale(1, mid)
+          .setY(h - (h - 1) * mid);
         this.baseMirror.setTexture(baseKey).setY(h + mid);
         for (const s of [this.baseMiddle, this.baseMirror]) {
           if (this.base.texture.frameTotal > 1) {

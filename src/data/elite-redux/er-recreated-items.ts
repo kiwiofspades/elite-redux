@@ -22,6 +22,7 @@
 // =============================================================================
 
 import { globalScene } from "#app/global-scene";
+import { addItemIconSprite } from "#data/elite-redux/er-item-icon";
 import type { Move } from "#data/moves/move";
 import { HitResult } from "#enums/hit-result";
 import { MoveFlags } from "#enums/move-flags";
@@ -39,7 +40,7 @@ export const ER_ROCKY_HELMET_TEXTURE = "er_rocky_helmet";
 /** Build the held-item icon from a standalone ER texture (not the items atlas). */
 function erIconContainer(textureKey: string, stackText: () => Phaser.GameObjects.BitmapText | null) {
   const container = globalScene.add.container(0, 0);
-  const item = globalScene.add.sprite(0, 12, textureKey);
+  const item = addItemIconSprite(0, 12, textureKey);
   item.setScale(0.5);
   item.setOrigin(0, 0.5);
   container.add(item);

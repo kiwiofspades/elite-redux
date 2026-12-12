@@ -82,6 +82,11 @@ import {
 } from "#data/elite-redux/er-black-shinies";
 import { erHasAntiTheftLock } from "#data/elite-redux/er-community-items";
 import {
+  ER_ALL_DEFERRED_BGM_FILES,
+  ensureDeferredSeLoaded,
+  ensureDeferredWeatherSpriteLoaded,
+} from "#data/elite-redux/er-deferred-assets";
+import {
   getErEndlessCycle,
   getErEndlessCycleWave,
   getErEndlessEquivalentDepth,
@@ -113,7 +118,6 @@ import {
 import { isErLockedForm, isErLockedSpecies } from "#data/elite-redux/er-locked-species";
 import { getMagicRunMoneyMultiplier } from "#data/elite-redux/er-magic-run";
 import { recordErBiomeVisited } from "#data/elite-redux/er-map-nodes";
-import { ER_MOBILE_DEFERRED_BGM_FILES } from "#data/elite-redux/er-mobile-performance";
 import { erTeamMoneyBonusPercent } from "#data/elite-redux/er-money-streak";
 import { erGauntletActive, erGauntletPickMeType, erGauntletWaveKind } from "#data/elite-redux/er-mystery-gauntlet";
 import { resetErRelicBattleState } from "#data/elite-redux/er-relic-battle-state";
@@ -914,6 +918,8 @@ export class BattleScene extends SceneBase {
         }
       } else if (this.textures.exists(vfx.ambientSprite)) {
         texKey = vfx.ambientSprite;
+      } else {
+        ensureDeferredWeatherSpriteLoaded(this, vfx.ambientSprite);
       }
     }
 
@@ -3865,7 +3871,7 @@ export class BattleScene extends SceneBase {
     // lives under `bw/`, so the default `${key}.mp3` on-demand fetch would 404. Look its
     // real filename up so this first play load-then-plays seamlessly. Desktop preloads every
     // track (deferredBgmFile is undefined), so the load call is byte-identical there.
-    const deferredBgmFile = ER_MOBILE_DEFERRED_BGM_FILES.get(bgmName);
+    const deferredBgmFile = ER_ALL_DEFERRED_BGM_FILES.get(bgmName);
     if (deferredBgmFile) {
       this.loadBgm(bgmName, deferredBgmFile);
     } else {
@@ -4007,7 +4013,7 @@ export class BattleScene extends SceneBase {
     });
   }
 
-  playSound(sound: string | AnySound, config?: object): AnySound | null {
+  playSound(sound: string | AnySound, config?: object, allowDefer = true): AnySound | null {
     const key = typeof sound === "string" ? sound : sound.key;
     config = config ?? {};
     try {
@@ -4040,6 +4046,17 @@ export class BattleScene extends SceneBase {
           config["volume"] *= this.masterVolume * this.seVolume;
           break;
       }
+      if (
+        allowDefer
+        && typeof sound === "string"
+        && this.cache?.audio
+        && !this.cache.audio.exists(key)
+        && ensureDeferredSeLoaded(this, key, () => {
+          this.playSound(key, config, false);
+        })
+      ) {
+        return null;
+      }
       this.sound.play(key, config);
       return this.sound.get(key) as AnySound;
     } catch {
@@ -4054,7 +4071,7 @@ export class BattleScene extends SceneBase {
     // cached the first time it's requested here as an SE-style sound. Load-then-play it instead
     // of failing silently (which would also strand the just-paused BGM). Once cached, the retry
     // takes the normal path below. Desktop preloads every track, so this branch never runs there.
-    const deferredBgmFile = ER_MOBILE_DEFERRED_BGM_FILES.get(soundName);
+    const deferredBgmFile = ER_ALL_DEFERRED_BGM_FILES.get(soundName);
     if (deferredBgmFile && !this.cache.audio.exists(soundName)) {
       this.loadBgm(soundName, deferredBgmFile);
       this.load.once(Phaser.Loader.Events.COMPLETE, () => {

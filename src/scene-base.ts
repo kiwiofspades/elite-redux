@@ -1,4 +1,4 @@
-import { registerDeferredLegacyUiAsset, shouldPreloadLegacyUi } from "#data/elite-redux/er-deferred-assets";
+import { registerDeferredLegacyUiAsset, shouldPreloadLegacyUi } from "#data/elite-redux/er-boot-asset-config";
 import { coerceArray } from "#utils/array";
 import { getCachedUrl } from "#utils/fetch-utils";
 

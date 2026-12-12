@@ -16,6 +16,7 @@
 // =============================================================================
 
 import { globalScene } from "#app/global-scene";
+import { ensureDeferredItemIconLoaded, getDeferredItemIconPath } from "#data/elite-redux/er-deferred-assets";
 
 const CUSTOM_ICON_DATA_URLS = new Map<string, string>();
 const PENDING_BASE64_LOADS = new Set<string>();
@@ -62,6 +63,22 @@ export function addItemIconSprite(x: number, y: number, iconImage?: string | nul
   // A standalone er_* or custom item icon is loaded as its OWN texture key - draw it directly.
   if (iconImage != null && globalScene.textures.exists(iconImage)) {
     return globalScene.add.sprite(x, y, iconImage);
+  }
+  // If this is a deferred ER or custom item icon still streaming post-title, load it on demand
+  // and swap the texture cleanly once decoded so no missing-texture placeholder ever renders.
+  if (iconImage != null && getDeferredItemIconPath(iconImage)) {
+    const fallbackTex = globalScene.textures.exists("items") ? "items" : iconImage;
+    const sprite = globalScene.add.sprite(x, y, fallbackTex);
+    if (globalScene.load) {
+      sprite.setVisible(false);
+      ensureDeferredItemIconLoaded(globalScene, iconImage, () => {
+        if (sprite.scene && sprite.active && globalScene.textures.exists(iconImage)) {
+          sprite.setTexture(iconImage);
+          sprite.setVisible(true);
+        }
+      });
+    }
+    return sprite;
   }
   // Otherwise it is a frame within the shared "items" atlas (the vanilla path).
   return globalScene.add.sprite(x, y, "items", iconImage ?? undefined);

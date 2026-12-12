@@ -28,6 +28,7 @@ import {
   isErGiftCycleAllowed,
 } from "#data/elite-redux/er-black-shinies";
 import { getErDamagePreview } from "#data/elite-redux/er-damage-preview";
+import { ER_DEFERRED_BATTLE_INFO_ASSETS } from "#data/elite-redux/er-deferred-assets";
 import { getFunModeConfig } from "#data/elite-redux/er-fun-mode";
 import { erYoungsterFreeInnateSlots } from "#data/elite-redux/er-run-difficulty";
 import { shouldHideMoodyEnemyInformation } from "#data/elite-redux/moody/moody-runtime-field-engine";
@@ -449,14 +450,7 @@ export class BattleInfoOverlay {
       return;
     }
     this.assetsRequested = true;
-    const files: [string, string][] = [
-      ["er_binfo_stats", "stats.png"],
-      ["er_binfo_abilities", "abilities.png"],
-      ["er_binfo_moves", "moves.png"],
-      ["er_binfo_field", "field.png"],
-      ["er_binfo_side_player", "side-player.png"],
-      ["er_binfo_side_enemy", "side-enemy.png"],
-    ];
+    const files = ER_DEFERRED_BATTLE_INFO_ASSETS;
     let queued = 0;
     for (const [key, file] of files) {
       if (!globalScene.textures.exists(key)) {

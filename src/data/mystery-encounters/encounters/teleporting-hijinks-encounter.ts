@@ -2,6 +2,7 @@ import { CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import { getPokemonNameWithAffix } from "#app/messages";
 import { modifierTypes } from "#data/data-lists";
+import { ensureBiomeCoreAssetsLoaded } from "#data/elite-redux/er-deferred-assets";
 import { BattlerTagType } from "#enums/battler-tag-type";
 import { BiomeId } from "#enums/biome-id";
 import { MysteryEncounterOptionMode } from "#enums/mystery-encounter-option-mode";
@@ -254,7 +255,11 @@ async function animateBiomeChange(nextBiome: BiomeId) {
 
         const biomeKey = getBiomeKey(nextBiome);
         const bgTexture = `${biomeKey}_bg`;
-        globalScene.arenaBgTransition.setTexture(bgTexture);
+        ensureBiomeCoreAssetsLoaded(globalScene, nextBiome, () => {
+          if (globalScene.arenaBgTransition?.scene && globalScene.textures?.exists(bgTexture)) {
+            globalScene.arenaBgTransition.setTexture(bgTexture);
+          }
+        });
         globalScene.arenaBgTransition.setAlpha(0);
         globalScene.arenaBgTransition.setVisible(true);
         globalScene.arenaPlayerTransition.setBiome(nextBiome);
@@ -267,7 +272,11 @@ async function animateBiomeChange(nextBiome: BiomeId) {
           ease: "Sine.easeInOut",
           alpha: (target: any) => (target === globalScene.arenaPlayer ? 0 : 1),
           onComplete: () => {
-            globalScene.arenaBg.setTexture(bgTexture);
+            ensureBiomeCoreAssetsLoaded(globalScene, nextBiome, () => {
+              if (globalScene.arenaBg?.scene && globalScene.textures?.exists(bgTexture)) {
+                globalScene.arenaBg.setTexture(bgTexture);
+              }
+            });
             globalScene.arenaPlayer.setBiome(nextBiome);
             globalScene.arenaPlayer.setAlpha(1);
             globalScene.arenaEnemy.setBiome(nextBiome);

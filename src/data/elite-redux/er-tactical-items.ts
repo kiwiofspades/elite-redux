@@ -25,6 +25,7 @@
 
 import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { globalScene } from "#app/global-scene";
+import { addItemIconSprite } from "#data/elite-redux/er-item-icon";
 import { erIsHeldItemDisabled } from "#data/battler-tags";
 import type { Move } from "#data/moves/move";
 import { AbilityId } from "#enums/ability-id";
@@ -360,7 +361,7 @@ export class ErTacticalItemModifier extends PokemonHeldItemModifier {
       // neighbours in the items row (live report 2026-07-17). Container-scale aligns
       // every icon on the same centre line and matches the vanilla stack-text size.
       const summary = globalScene.add.container(0, 0);
-      const summaryItem = globalScene.add.sprite(0, 12, ER_TACTICAL_CONFIG[this.kind].icon);
+      const summaryItem = addItemIconSprite(0, 12, ER_TACTICAL_CONFIG[this.kind].icon);
       summaryItem.setOrigin(0, 0.5);
       summary.add(summaryItem);
       const summaryStack = this.getIconStackText();
@@ -380,7 +381,7 @@ export class ErTacticalItemModifier extends PokemonHeldItemModifier {
       container.add(pokemonIcon);
       container.setName(pokemon.id.toString());
     }
-    const item = globalScene.add.sprite(16, 16, ER_TACTICAL_CONFIG[this.kind].icon);
+    const item = addItemIconSprite(16, 16, ER_TACTICAL_CONFIG[this.kind].icon);
     item.setScale(0.5);
     item.setOrigin(0, 0.5);
     container.add(item);

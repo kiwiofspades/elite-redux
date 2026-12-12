@@ -26,14 +26,14 @@ if (isBeta || isDev) {
 
 preventDoubleTapZoom();
 
-// Kick off scene chunk downloads immediately in parallel with font loading so the
-// loading screen mounts as fast as possible while BattleScene streams in parallel.
+// Kick off ONLY the lightweight LoadingScene chunk in parallel with font loading so
+// <canvas> and the loading screen mount in ~1-2s; BattleScene + init.ts stream right
+// afterward in parallel with LoadingScene's asset downloads.
 const loadingSceneModulePromise = import("./loading-scene");
-const battleSceneClassPromise = import("./battle-scene").then(m => m.BattleScene);
 
 async function startGame(): Promise<void> {
   const { LoadingScene, setPendingBattleSceneLoader } = await loadingSceneModulePromise;
-  setPendingBattleSceneLoader(battleSceneClassPromise);
+  setPendingBattleSceneLoader(() => import("./battle-scene").then(m => m.BattleScene));
   const gameConfig: Phaser.Types.Core.GameConfig = {
     type: Phaser.WEBGL,
     parent: "app",

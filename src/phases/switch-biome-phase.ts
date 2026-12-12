@@ -33,6 +33,7 @@ import {
   planErBiomeStructure,
   restoreErBiomeStructure,
 } from "#data/elite-redux/er-biome-structure";
+import { ensureBiomeCoreAssetsLoaded } from "#data/elite-redux/er-deferred-assets";
 import { clearErBiomeNodes, revealMapNodes } from "#data/elite-redux/er-map-nodes";
 import type { BiomeId } from "#enums/biome-id";
 import { UiMode } from "#enums/ui-mode";
@@ -406,6 +407,7 @@ export class SwitchBiomePhase extends BattlePhase {
     if (this.nextBiome === undefined) {
       return this.end();
     }
+    ensureBiomeCoreAssetsLoaded(globalScene, this.nextBiome);
 
     const sourceBiome = globalScene.arena?.biomeId ?? -1;
     const sourceWave = globalScene.currentBattle?.waveIndex ?? -1;
@@ -552,7 +554,11 @@ export class SwitchBiomePhase extends BattlePhase {
 
         const biomeKey = getBiomeKey(this.nextBiome);
         const bgTexture = `${biomeKey}_bg`;
-        globalScene.arenaBgTransition.setTexture(bgTexture);
+        ensureBiomeCoreAssetsLoaded(globalScene, this.nextBiome, () => {
+          if (globalScene.arenaBgTransition?.scene && globalScene.textures?.exists(bgTexture)) {
+            globalScene.arenaBgTransition.setTexture(bgTexture);
+          }
+        });
         globalScene.arenaBgTransition.setAlpha(0);
         globalScene.arenaBgTransition.setVisible(true);
         globalScene.arenaPlayerTransition.setBiome(this.nextBiome);
@@ -566,7 +572,11 @@ export class SwitchBiomePhase extends BattlePhase {
           ease: "Sine.easeInOut",
           alpha: (target: any) => (target === globalScene.arenaPlayer ? 0 : 1),
           onComplete: () => {
-            globalScene.arenaBg.setTexture(bgTexture);
+            ensureBiomeCoreAssetsLoaded(globalScene, this.nextBiome, () => {
+              if (globalScene.arenaBg?.scene && globalScene.textures?.exists(bgTexture)) {
+                globalScene.arenaBg.setTexture(bgTexture);
+              }
+            });
             globalScene.arenaPlayer.setBiome(this.nextBiome);
             globalScene.arenaPlayer.setAlpha(1);
             globalScene.arenaEnemy.setBiome(this.nextBiome);
@@ -729,7 +739,11 @@ export class SwitchBiomePhase extends BattlePhase {
       globalScene.newArena(this.nextBiome);
     }
     const bgTexture = `${getBiomeKey(this.nextBiome)}_bg`;
-    globalScene.arenaBg.setTexture(bgTexture);
+    ensureBiomeCoreAssetsLoaded(globalScene, this.nextBiome, () => {
+      if (globalScene.arenaBg?.scene && globalScene.textures?.exists(bgTexture)) {
+        globalScene.arenaBg.setTexture(bgTexture);
+      }
+    });
     globalScene.arenaPlayer.setBiome(this.nextBiome);
     globalScene.arenaPlayer.setAlpha(1);
     globalScene.arenaEnemy.setBiome(this.nextBiome);

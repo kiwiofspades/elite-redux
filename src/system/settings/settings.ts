@@ -1,7 +1,7 @@
 import { globalScene } from "#app/global-scene";
 import { hasTouchscreen } from "#app/touch-controls";
 import { isDev } from "#constants/app-constants";
-import { loadDeferredLegacyUiAssets, recordLegacyUiPreference } from "#data/elite-redux/er-deferred-assets";
+import { loadDeferredLegacyUiAssets, recordLegacyUiPreference } from "#data/elite-redux/er-boot-asset-config";
 import { EaseType } from "#enums/ease-type";
 import { MoneyFormat } from "#enums/money-format";
 import { PlayerGender } from "#enums/player-gender";

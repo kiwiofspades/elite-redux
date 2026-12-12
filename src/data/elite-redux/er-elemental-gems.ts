@@ -19,6 +19,7 @@
 // =============================================================================
 
 import { globalScene } from "#app/global-scene";
+import { addItemIconSprite } from "#data/elite-redux/er-item-icon";
 import { ModifierTier } from "#enums/modifier-tier";
 import { PokemonType } from "#enums/pokemon-type";
 import type { Pokemon } from "#field/pokemon";
@@ -101,7 +102,7 @@ export class ErGemModifier extends PokemonHeldItemModifier {
       // alone left the anchor at 12, dropping ER icons 6px below vanilla neighbours
       // in the items row (live report 2026-07-17).
       const summary = globalScene.add.container(0, 0);
-      const summaryItem = globalScene.add.sprite(0, 12, erGemTextureKey(this.gemType));
+      const summaryItem = addItemIconSprite(0, 12, erGemTextureKey(this.gemType));
       summaryItem.setOrigin(0, 0.5);
       summary.add(summaryItem);
       const summaryStack = this.getIconStackText();
@@ -123,7 +124,7 @@ export class ErGemModifier extends PokemonHeldItemModifier {
       container.add(pokemonIcon);
       container.setName(pokemon.id.toString());
     }
-    const item = globalScene.add.sprite(16, 16, erGemTextureKey(this.gemType));
+    const item = addItemIconSprite(16, 16, erGemTextureKey(this.gemType));
     item.setScale(0.5);
     item.setOrigin(0, 0.5);
     container.add(item);

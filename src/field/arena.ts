@@ -7,6 +7,7 @@ import { NIGHT_TIME } from "#constants/game-constants";
 import type { ArenaTag, ArenaTagTypeMap } from "#data/arena-tag";
 import { EntryHazardTag, getArenaTag } from "#data/arena-tag";
 import { getBiomeBgmLoopPoint } from "#data/biome-bgm-loop-points";
+import { getBiomeHasProps } from "#data/biome-props";
 import { getDailyForcedWaveBiomePoolTier } from "#data/daily-seed/daily-run";
 import { allBiomes } from "#data/data-lists";
 import { isRaichuTerrainMoveCancelled } from "#data/elite-redux/abilities/fakemon-pitch-raichu";
@@ -27,7 +28,7 @@ import { resolveErBiomeBackground, selectErBiomeBackgroundSetIndex } from "#data
 import { erBiomeRoutingActive } from "#data/elite-redux/er-biome-routing";
 import { getErBiomeRule } from "#data/elite-redux/er-biome-rules";
 import { getErBiomeStartWave } from "#data/elite-redux/er-biome-structure";
-import { ensureErBiomeBackgroundLoaded } from "#data/elite-redux/er-deferred-assets";
+import { ensureBiomeCoreAssetsLoaded, ensureErBiomeBackgroundLoaded } from "#data/elite-redux/er-deferred-assets";
 import { isErBattleFormCustomSpecies } from "#data/elite-redux/er-generic-pool-bans";
 import { withoutImmediateTrainerRepeat } from "#data/elite-redux/er-generic-trainer-run-state";
 import { isErLockedSpecies } from "#data/elite-redux/er-locked-species";
@@ -331,10 +332,10 @@ export class Arena {
     );
   }
 
-  private applyBgTexture(): void {
+  private applyBgTexture(allowDefer = true): void {
     const background = this.getResolvedBg();
     const textures = globalScene?.textures;
-    if (textures && typeof textures.exists === "function" && !textures.exists(background.textureKey)) {
+    if (allowDefer && textures && typeof textures.exists === "function" && !textures.exists(background.textureKey)) {
       const fallbackKey = `${getBiomeKey(this.biomeId)}_bg`;
       if (textures.exists(fallbackKey)) {
         for (const sprite of [globalScene.arenaBg, globalScene.arenaBgTransition]) {
@@ -344,12 +345,20 @@ export class Arena {
             ignoreTimeTint: false,
           };
         }
+      } else {
+        ensureBiomeCoreAssetsLoaded(globalScene, this.biomeId, () => {
+          if (globalScene.arena === this && this.getResolvedBg().textureKey === background.textureKey) {
+            this.applyBgTexture(false);
+          }
+        });
       }
-      ensureErBiomeBackgroundLoaded(globalScene, background.textureKey, () => {
-        if (globalScene.arena === this && this.getResolvedBg().textureKey === background.textureKey) {
-          this.applyBgTexture();
-        }
-      });
+      if (background.textureKey !== fallbackKey) {
+        ensureErBiomeBackgroundLoaded(globalScene, background.textureKey, () => {
+          if (globalScene.arena === this && this.getResolvedBg().textureKey === background.textureKey) {
+            this.applyBgTexture(false);
+          }
+        });
+      }
       this.lastBgTextureKey = fallbackKey;
       return;
     }
@@ -1543,38 +1552,6 @@ export function getBiomeKey(biomeId: BiomeId): string {
   return enumValueToKey(BiomeId, biomeId).toLowerCase();
 }
 
-export function getBiomeHasProps(biomeId: BiomeId): boolean {
-  switch (biomeId) {
-    case BiomeId.PLAINS:
-    case BiomeId.METROPOLIS:
-    case BiomeId.BEACH:
-    case BiomeId.LAKE:
-    case BiomeId.SEABED:
-    case BiomeId.MOUNTAIN:
-    case BiomeId.BADLANDS:
-    case BiomeId.CAVE:
-    case BiomeId.DESERT:
-    case BiomeId.ICE_CAVE:
-    case BiomeId.MEADOW:
-    case BiomeId.POWER_PLANT:
-    case BiomeId.VOLCANO:
-    case BiomeId.GRAVEYARD:
-    case BiomeId.FACTORY:
-    case BiomeId.RUINS:
-    case BiomeId.WASTELAND:
-    case BiomeId.ABYSS:
-    case BiomeId.CONSTRUCTION_SITE:
-    case BiomeId.JUNGLE:
-    case BiomeId.FAIRY_CAVE:
-    case BiomeId.TEMPLE:
-    case BiomeId.SNOWY_FOREST:
-    case BiomeId.ISLAND:
-    case BiomeId.LABORATORY:
-    case BiomeId.END:
-      return true;
-  }
-
-  return false;
-}
+export { getBiomeHasProps };
 
 // #endregion

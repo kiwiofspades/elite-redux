@@ -1,28 +1,26 @@
-import { timedEventManager } from "#app/global-event-manager";
-import { initializeGameYielding } from "#app/init/init";
 import { SceneBase } from "#app/scene-base";
 import { isMobile } from "#app/touch-controls";
+import { getBiomeHasProps } from "#data/biome-props";
 import { getErBiomeBackgroundTextureKeys } from "#data/elite-redux/er-biome-backgrounds";
+import { ER_BOOT_BIOMES, ER_BOOT_SHOP_KEEPERS } from "#data/elite-redux/er-boot-asset-config";
 import { markBootMilestone } from "#data/elite-redux/er-boot-diagnostics";
-import { ER_BOOT_BIOMES, ER_BOOT_SHOP_KEEPERS } from "#data/elite-redux/er-deferred-assets";
 import { ER_PACKED_ICON_ATLAS_KEYS } from "#data/elite-redux/er-icon-atlas";
 import { BiomeId } from "#enums/biome-id";
 import { GachaType } from "#enums/gacha-types";
-import { getBiomeHasProps } from "#field/arena";
+import { getWindowVariantSuffix, WindowVariant } from "#enums/window-variant";
 import { CacheBustedLoaderPlugin } from "#plugins/cache-busted-loader-plugin";
-import { ER_BIOME_SHOP_KEEPERS } from "#ui/biome-shop-ui-handler";
-import { getWindowVariantSuffix, WindowVariant } from "#ui/ui-theme";
 import { hasAllLocalizedSprites, localPing } from "#utils/common";
 import { enumValueToKey, getEnumValues } from "#utils/enums";
 import { getCachedUrl } from "#utils/fetch-utils";
 import i18next from "i18next";
 import type { GameObjects } from "phaser";
-import erCustomItemsJson from "./data/elite-redux/er-custom-items.json";
 
-let pendingBattleScenePromise: Promise<typeof Phaser.Scene> | null = null;
+type BattleSceneLoader = () => Promise<typeof Phaser.Scene>;
 
-export function setPendingBattleSceneLoader(promise: Promise<typeof Phaser.Scene>): void {
-  pendingBattleScenePromise = promise;
+let pendingBattleSceneLoader: BattleSceneLoader | null = null;
+
+export function setPendingBattleSceneLoader(loader: BattleSceneLoader): void {
+  pendingBattleSceneLoader = loader;
 }
 
 export class LoadingScene extends SceneBase {
@@ -31,11 +29,12 @@ export class LoadingScene extends SceneBase {
   readonly LOAD_EVENTS = Phaser.Loader.Events;
 
   /**
-   * #mobile-stability: on constrained mobile browsers the game-data init runs yielding
-   * (see preload). create() awaits this before starting the battle scene so all data is registered first. Null on desktop
-   * (init already ran synchronously in preload).
+   * Resolves once both the dynamically imported game-data initializer AND
+   * BattleScene chunk have finished downloading/initializing in parallel with
+   * Phaser's boot asset fetches.
    */
   private erInitPromise: Promise<void> | null = null;
+  private battleScenePromise: Promise<typeof Phaser.Scene | null> | null = null;
 
   constructor() {
     super(LoadingScene.KEY);
@@ -46,140 +45,35 @@ export class LoadingScene extends SceneBase {
   preload() {
     localPing();
 
-    // TODO: Categorize these into sub-methods that make sense
-    // I'm 99.9% sure the order doesn't matter here,
-    // so we should organize these based on type more strongly
-    // Load menu images
+    // Kick off BattleScene + game-data init dynamically RIGHT AFTER <canvas> mounts
+    // so JS chunk streaming & data initialization overlap completely with asset downloads!
+    this.battleScenePromise = pendingBattleSceneLoader ? pendingBattleSceneLoader() : Promise.resolve(null);
+    this.erInitPromise = import("#app/init/init").then(m => m.initializeGameYielding());
+
+    // Load essential Title/UI/starting-biome assets only; non-title biomes, items/er,
+    // battle-info overlays, extra weather layers, CGs, WAV battle SFX, menu/fanfare audio,
+    // non-starting shopkeepers, and evo_bg stream post-title in er-deferred-assets.ts
+    // with airtight on-demand guards so zero sprites or sounds ever go missing.
     this.loadImage("loading_bg", "arenas")
       .loadImage("logo", "")
       .loadImage("logo_fake", "")
       .loadImage("snow", "")
-      // ER: ROM-extracted weather overlay sprites (fog + Condition Studio ambient layers).
+      // Base fog texture is referenced immediately by BattleScene.create() tileSprites;
+      // the remaining 8 ambient weather textures stream in Tier-1 + on-demand fallback.
       .loadImage("fog_horizontal", "elite-redux/weather")
-      .loadImage("fog_diagonal", "elite-redux/weather")
-      .loadImage("ash", "elite-redux/weather")
-      .loadImage("bubble", "elite-redux/weather")
-      .loadImage("cloud", "elite-redux/weather")
-      .loadImage("rain", "elite-redux/weather")
-      .loadImage("sandstorm", "elite-redux/weather")
-      .loadImage("snow0", "elite-redux/weather")
-      .loadImage("snow1", "elite-redux/weather")
-      // ER: ROM item icons for the recreated trainer-only held items.
-      .loadImage("er_life_orb", "items/er")
-      .loadImage("er_assault_vest", "items/er")
-      .loadImage("er_rocky_helmet", "items/er")
-      // ER #439 relic icons (PokeAPI item sprites, hosted on er-assets).
-      .loadImage("er_field_medic", "items/er")
-      .loadImage("er_warm_incubator", "items/er")
-      // ER #130 new relic icons (pokesprite item sprites, hosted on er-assets).
-      .loadImage("er_blood_pact", "items/er")
-      .loadImage("er_momentum_engine", "items/er")
-      .loadImage("er_stormglass", "items/er")
-      .loadImage("er_cartographers_lens", "items/er")
-      .loadImage("er_trailblazers_mark", "items/er")
-      .loadImage("er_merchants_seal", "items/er")
-      .loadImage("er_gamblers_coin", "items/er")
-      // ER Abyss "The Bargain" - Giratina Origin talking portrait (in-repo asset).
+      // Referenced directly during ui.setup() in ErBargainUiHandler / Colosseum / Tournament UI.
       .loadImage("er_bargain_giratina", "elite-redux/the-bargain", "giratina.png")
-      // ER reactive held items (PokeAPI item sprites, hosted on er-assets).
-      .loadImage("er_cell_battery", "items/er")
-      .loadImage("er_absorb_bulb", "items/er")
-      .loadImage("er_snowball", "items/er")
-      .loadImage("er_luminous_moss", "items/er")
-      .loadImage("er_weakness_policy", "items/er")
-      // ER tactical held items (ROM + PokeAPI item sprites, hosted on er-assets).
-      .loadImage("er_expert_belt", "items/er")
-      .loadImage("er_covert_cloak", "items/er")
-      .loadImage("er_red_card", "items/er")
-      .loadImage("er_eject_button", "items/er")
-      // ER tactical held items - batch 2 (ROM + PokeAPI item sprites, er-assets).
-      .loadImage("er_heavy_duty_boots", "items/er")
-      .loadImage("er_air_balloon", "items/er")
-      .loadImage("er_safety_goggles", "items/er")
-      .loadImage("er_clear_amulet", "items/er")
-      .loadImage("er_ability_shield", "items/er")
-      .loadImage("er_booster_energy", "items/er")
-      .loadImage("er_throat_spray", "items/er")
-      .loadImage("er_blunder_policy", "items/er")
-      .loadImage("er_punching_glove", "items/er")
-      .loadImage("er_muscle_band", "items/er")
-      .loadImage("er_wise_glasses", "items/er")
-      .loadImage("er_zoom_lens", "items/er")
-      .loadImage("er_metronome", "items/er")
-      .loadImage("er_eject_pack", "items/er")
-      .loadImage("er_shed_shell", "items/er")
-      .loadImage("er_adrenaline_orb", "items/er")
-      .loadImage("er_room_service", "items/er")
-      .loadImage("er_iron_ball", "items/er")
-      .loadImage("er_float_stone", "items/er")
-      .loadImage("er_sticky_barb", "items/er")
-      .loadImage("er_smoke_ball", "items/er")
-      .loadImage("er_mental_herb", "items/er")
-      .loadImage("er_utility_umbrella", "items/er")
-      // ER terrain seeds (PokeAPI item sprites, hosted on er-assets).
-      .loadImage("er_electric_seed", "items/er")
-      .loadImage("er_grassy_seed", "items/er")
-      .loadImage("er_misty_seed", "items/er")
-      .loadImage("er_psychic_seed", "items/er")
-      // ER elemental gems (18 types; PokeAPI item sprites, hosted on er-assets).
-      .loadImage("er_normal_gem", "items/er")
-      .loadImage("er_fire_gem", "items/er")
-      .loadImage("er_water_gem", "items/er")
-      .loadImage("er_electric_gem", "items/er")
-      .loadImage("er_grass_gem", "items/er")
-      .loadImage("er_ice_gem", "items/er")
-      .loadImage("er_fighting_gem", "items/er")
-      .loadImage("er_poison_gem", "items/er")
-      .loadImage("er_ground_gem", "items/er")
-      .loadImage("er_flying_gem", "items/er")
-      .loadImage("er_psychic_gem", "items/er")
-      .loadImage("er_bug_gem", "items/er")
-      .loadImage("er_rock_gem", "items/er")
-      .loadImage("er_ghost_gem", "items/er")
-      .loadImage("er_dragon_gem", "items/er")
-      .loadImage("er_dark_gem", "items/er")
-      .loadImage("er_steel_gem", "items/er")
-      .loadImage("er_fairy_gem", "items/er")
-      .loadCustomItemIcons()
-      // ER: in-battle "Info" screen backgrounds (ROM gAbilitiesInfo menu, tiles
-      // recoloured per page) + overlay sprites.
-      .loadImage("er_binfo_side_player", "elite-redux/battle-info", "side-player.png")
-      .loadImage("er_binfo_side_enemy", "elite-redux/battle-info", "side-enemy.png")
-      .loadImage("er_binfo_field", "elite-redux/battle-info", "field.png")
-      .loadImage("er_binfo_stats", "elite-redux/battle-info", "stats.png")
-      .loadImage("er_binfo_abilities", "elite-redux/battle-info", "abilities.png")
-      .loadImage("er_binfo_moves", "elite-redux/battle-info", "moves.png")
-      .loadImage("er_binfo_speed", "elite-redux/battle-info", "speed.png")
-      .loadImage("er_binfo_selector", "elite-redux/battle-info", "selector.png")
-      .loadImage("er_binfo_field_tile", "elite-redux/battle-info", "field-forest.png")
-      .loadImage("er_binfo_stat_up", "elite-redux/battle-info", "stat_up_arrow.png")
-      .loadImage("er_binfo_stat_down", "elite-redux/battle-info", "stat_down_arrow.png")
-      .loadImage("er_binfo_check", "elite-redux/battle-info", "check.png")
-      // ER Colosseum (#439): full-screen tournament-arena backdrop (BW2-derived
-      // stone-pillar hall) for the press-your-luck gauntlet UI.
       .loadImage("er_colosseum_bg", "elite-redux/colosseum", "colosseum_bg.png")
-      // The authentic BW2 Pokemon World Tournament crest (crown + shield +
-      // laurel wreath + star), ripped from the BW2 ROM and recoloured gold; the
-      // centrepiece of the Colosseum standings board + VS splash.
       .loadImage("er_pwt_crest", "elite-redux/colosseum", "pwt_crest.png")
-      // BW2 PWT champion trophy emblem (gold) - marks the final challenger.
-      // (Roster + VS-splash portraits are the live trainer-class sprites, loaded
-      // on demand per challenger - the Colosseum gauntlet is rolled dynamically.)
       .loadImage("er_pwt_trophy", "elite-redux/colosseum", "pwt_trophy.png")
-      // BW2 PWT navy/gold 9-slice chrome (panel + raised button) for the whole
-      // Colosseum board, replacing PokeRogue's default red window theme.
       .loadImage("er_pwt_panel", "elite-redux/colosseum", "pwt_panel.png")
       .loadImage("er_pwt_button", "elite-redux/colosseum", "pwt_button.png");
-    // ER Biome Market (#440): the shopkeeper is a real PokeRogue trainer-class
-    // sprite cast per biome (clerk for towns, fisherman for the sea, firebreather
-    // for the volcano, hex maniac for the graveyard, etc. - see KEEPER_BY_BIOME).
-    // Preload the curated set so the market shows one without an on-the-fly
-    // atlas load. The backdrop is the live biome scenery (already loaded).
-    for (const keeper of ER_BIOME_SHOP_KEEPERS) {
-      if (ER_BOOT_SHOP_KEEPERS.has(keeper)) {
-        this.loadAtlas(keeper, "trainer");
-      }
+
+    // Preload ONLY the starting biome shopkeepers (all others stream post-title + on-demand).
+    for (const keeper of ER_BOOT_SHOP_KEEPERS) {
+      this.loadAtlas(keeper, "trainer");
     }
+
     this.loadAtlas("bg", "ui")
       .loadAtlas("prompt", "ui")
       .loadImage("candy", "ui")
@@ -439,8 +333,7 @@ export class LoadingScene extends SceneBase {
         `text_images/${lang}/party_ui/party_slot_overlay_hp${keySuffix}.png`,
       )
 
-      // egg gacha stuff
-      .loadEventBannerImages(lang)
+      // egg gacha & egg list UI (referenced immediately in ui.setup())
       .loadAtlas("categories", "")
       .loadAtlas("egg", "egg")
       .loadAtlas("egg_crack", "egg")
@@ -454,9 +347,6 @@ export class LoadingScene extends SceneBase {
       .loadImage("gacha_knob", "egg")
       .loadImage("egg_list_bg", "ui")
       .loadImage("egg_summary_bg", "ui")
-
-      .loadImage("end_m", "cg")
-      .loadImage("end_f", "cg")
       .loadPokemonIcons()
 
       .loadImage("encounter_radar", "mystery-encounters") // Mystery Encounter dex progress icon
@@ -464,74 +354,15 @@ export class LoadingScene extends SceneBase {
       .loadAtlas("dualshock", "inputs")
       .loadAtlas("xbox", "inputs")
       .loadAtlas("keyboard", "inputs")
-      // sound effects
+      // Immediate UI sound effects only (~10 KB); all 36 battle/gacha WAV SFX,
+      // menu.mp3, and fanfares stream in Tier-1 right after Title Screen + on-demand fallback.
       .loadSe("select", "ui")
       .loadSe("menu_open", "ui")
-      .loadSe("error", "ui")
-      .loadSe("hit")
-      .loadSe("hit_strong")
-      .loadSe("hit_weak")
-      .loadSe("stat_up")
-      .loadSe("stat_down")
-      .loadSe("faint")
-      .loadSe("flee")
-      .loadSe("low_hp")
-      .loadSe("exp")
-      .loadSe("level_up")
-      .loadSe("sparkle")
-      .loadSe("restore")
-      .loadSe("shine")
-      .loadSe("shing")
-      .loadSe("charge")
-      .loadSe("beam")
-      .loadSe("upgrade")
-      .loadSe("buy")
-      .loadSe("achv")
+      .loadSe("error", "ui");
 
-      .loadSe("pb_rel")
-      .loadSe("pb_throw")
-      .loadSe("pb_bounce_1")
-      .loadSe("pb_bounce_2")
-      .loadSe("pb_move")
-      .loadSe("pb_catch")
-      .loadSe("pb_lock")
-      .loadSe("crit_throw")
-
-      .loadSe("pb_tray_enter")
-      .loadSe("pb_tray_ball")
-      .loadSe("pb_tray_empty")
-      .loadSe("egg_crack")
-      .loadSe("egg_hatch")
-      .loadSe("gacha_dial")
-      .loadSe("gacha_running")
-      .loadSe("gacha_dispense")
-
-      .loadSe("PRSFX- Transform", "battle_anims")
-      .loadBgm("menu")
-      .loadBgm("level_up_fanfare", "bw/level_up_fanfare.mp3")
-      .loadBgm("item_fanfare", "bw/item_fanfare.mp3")
-      .loadBgm("minor_fanfare", "bw/minor_fanfare.mp3")
-      .loadBgm("heal", "bw/heal.mp3");
-
-    // #ios-stability (P1): the 5 heavy non-title BGM tracks (~146 MB of decoded PCM,
-    // a major mobile memory-pressure trigger) are NOT preloaded/decoded at boot on iOS or Android.
-    // Each is loaded on demand at first play - playBgm / playSoundWithoutBgm look its `bw/`
-    // filename up in ER_MOBILE_DEFERRED_BGM_FILES so the on-demand fetch resolves seamlessly.
-    // Desktop keeps the eager path (identical set + load order).
-    // Defer the 5 heavy non-title BGM tracks (6.8 MB / ~146 MB decoded PCM) on ALL platforms;
-    // BattleScene loads each seamlessly on first play via ER_MOBILE_DEFERRED_BGM_FILES.
     markBootMilestone("ios-bgm-deferred");
-    this.loadBgm("evolution_fanfare", "bw/evolution_fanfare.mp3");
 
     this.loadLoadingScreen();
-
-    // #ios-stability (P4): the long, synchronous game-data init blocks the main thread
-    // during boot - on a slow mobile device that can trip the kill-the-tab watchdog. On mobile
-    // run it yielding between phases and await it in create() before the battle scene starts
-    // (init order/semantics are identical). Desktop keeps the single synchronous pass.
-    // Always run yielding init so preload() returns immediately and Phaser starts asset
-    // downloads in parallel with game-data initialization (create() awaits completion).
-    this.erInitPromise = initializeGameYielding();
   }
 
   private loadLoadingScreen() {
@@ -655,11 +486,9 @@ export class LoadingScene extends SceneBase {
       .once(this.LOAD_EVENTS.START, () => {
         // videos do not need to be preloaded.
         // crossOrigin "anonymous" is REQUIRED in prod: the asset path redirects to
-        // jsDelivr (a different origin), and without it the browser taints the
-        // <video> so WebGL's texImage2D throws an uncaught SecurityError when the
-        // frame is uploaded as a texture — which could freeze the intro for some
-        // first-time users. jsDelivr sends Access-Control-Allow-Origin: *, so the
-        // anonymous request loads cleanly and the texture is never tainted.
+        // CDN (a different origin), and without it the browser taints the <video> so
+        // WebGL's texImage2D throws an uncaught SecurityError when the frame is uploaded
+        // as a texture â€” which could freeze the intro for some first-time users.
         intro.loadURL(getCachedUrl("images/intro_dark.mp4"), true, "anonymous");
         if (mobile) {
           intro.video?.setAttribute("webkit-playsinline", "webkit-playsinline");
@@ -705,11 +534,10 @@ export class LoadingScene extends SceneBase {
 
   async create() {
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.handleDestroy());
-    // #mobile-stability: ensure the yielding mobile init has fully completed before the battle
-    // scene (and its title phase) run, so every species/move/ability is registered. No-op
-    // on desktop, where init already ran synchronously in preload.
+    // Wait for both BattleScene chunk + yielding game-data initialization to finish
+    // before transitioning into BattleScene (both streamed in parallel with preload assets).
     const [BattleSceneClass] = await Promise.all([
-      pendingBattleScenePromise ?? Promise.resolve(null),
+      this.battleScenePromise ?? Promise.resolve(null),
       this.erInitPromise ?? Promise.resolve(),
     ]);
     if (BattleSceneClass && !this.scene.get("battle")) {
@@ -730,40 +558,29 @@ export class LoadingScene extends SceneBase {
   }
 
   private loadBiomeImages(): this {
-    Object.values(BiomeId).forEach(bt => {
+    // Only preload the starting biomes (TOWN + PLAINS) during boot! All other 33
+    // biomes stream in Tier-2 right after Title Screen AND load on-demand via
+    // ensureBiomeCoreAssetsLoaded() whenever switched to or resumed from a save.
+    for (const bt of ER_BOOT_BIOMES) {
       const btKey = enumValueToKey(BiomeId, bt).toLowerCase();
-      const isBaseAnimated = btKey === "end";
       const baseAKey = `${btKey}_a`;
       const baseBKey = `${btKey}_b`;
       this.loadImage(`${btKey}_bg`, "arenas");
-      // ER backgrounds may provide several coherent scenes and hand-painted
-      // time-of-day frames. The base key above remains the universal fallback.
-      if (ER_BOOT_BIOMES.has(bt)) {
-        for (const backgroundKey of getErBiomeBackgroundTextureKeys(bt)) {
-          if (backgroundKey !== `${btKey}_bg`) {
-            this.loadImage(backgroundKey, "arenas");
-          }
+      for (const backgroundKey of getErBiomeBackgroundTextureKeys(bt)) {
+        if (backgroundKey !== `${btKey}_bg`) {
+          this.loadImage(backgroundKey, "arenas");
         }
       }
-      if (isBaseAnimated) {
-        this.loadAtlas(baseAKey, "arenas").loadAtlas(baseBKey, "arenas");
-      } else {
-        this.loadImage(baseAKey, "arenas").loadImage(baseBKey, "arenas");
-      }
+      this.loadImage(baseAKey, "arenas").loadImage(baseBKey, "arenas");
 
       if (!getBiomeHasProps(bt)) {
-        return;
+        continue;
       }
       for (let p = 1; p <= 3; p++) {
-        const isPropAnimated = p === 3 && ["power_plant", "end"].includes(btKey);
         const propKey = `${btKey}_b_${p}`;
-        if (isPropAnimated) {
-          this.loadAtlas(propKey, "arenas");
-        } else {
-          this.loadImage(propKey, "arenas");
-        }
+        this.loadImage(propKey, "arenas");
       }
-    });
+    }
     return this;
   }
 
@@ -772,38 +589,6 @@ export class LoadingScene extends SceneBase {
       for (let w = 1; w <= 5; w++) {
         this.loadImage(`window_${w}${getWindowVariantSuffix(wv)}`, "ui/windows");
       }
-    }
-    return this;
-  }
-
-  private loadEventBannerImages(lang: string): this {
-    if (timedEventManager.activeEventHasBanner()) {
-      const availableLangs = timedEventManager.getEventBannerLangs();
-      // fallback to EN banner if translation not found
-      if (!availableLangs.includes(lang)) {
-        lang = "en";
-      }
-      this.loadImage(`${timedEventManager.getEventBannerFilename()}-${lang}`, "events");
-    }
-    return this;
-  }
-
-  private loadCustomItemIcons(): this {
-    const catalog = erCustomItemsJson as Record<string, { customIconUrl?: string } | undefined>;
-    const seen = new Set<string>();
-    for (const entry of Object.values(catalog)) {
-      const url = (entry?.customIconUrl || "").trim();
-      const match = url.match(/(?:^|\/)items\/custom\/([a-z0-9_-]{2,64}\.(?:png|webp))$/i);
-      if (!match) {
-        continue;
-      }
-      const filename = match[1];
-      const texKey = filename.replace(/\.(?:png|webp)$/i, "").toLowerCase();
-      if (seen.has(texKey)) {
-        continue;
-      }
-      seen.add(texKey);
-      this.loadImage(texKey, "items/custom", filename);
     }
     return this;
   }

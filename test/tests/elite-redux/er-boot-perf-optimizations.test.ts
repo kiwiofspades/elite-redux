@@ -4,6 +4,14 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { getBiomeHasProps } from "#data/biome-props";
+import { ER_BOOT_BIOMES, ER_BOOT_SHOP_KEEPERS } from "#data/elite-redux/er-boot-asset-config";
+import {
+  ER_ALL_DEFERRED_BGM_FILES,
+  ER_DEFERRED_ITEM_ICON_KEYS,
+  getBiomeCoreAssetSpecs,
+  getDeferredItemIconPath,
+} from "#data/elite-redux/er-deferred-assets";
 import {
   arePackedErIconAtlasesLoaded,
   ER_PACKED_ICON_ATLAS_KEYS,
@@ -11,7 +19,9 @@ import {
   resolveErIconAtlasKey,
   resolveErIconFrame,
 } from "#data/elite-redux/er-icon-atlas";
+import { ER_MOBILE_DEFERRED_BGM_FILES } from "#data/elite-redux/er-mobile-performance";
 import { ER_SPRITE_MANIFEST } from "#data/elite-redux/er-sprite-manifest";
+import { BiomeId } from "#enums/biome-id";
 import { describe, expect, it, vi } from "vitest";
 
 describe("ER initial-load performance optimizations", () => {
@@ -64,5 +74,37 @@ describe("ER initial-load performance optimizations", () => {
     expect(resolveErIconAtlasKey("rattata_redux")).toBe("er_icon__rattata_redux");
     expect(resolveErIconFrame("rattata_redux")).toBe("0001.png");
     expect(hasErIconTexture("rattata_redux")).toBe(false);
+  });
+
+  it("Round 2 deferred BGM map is a strict superset of mobile deferred BGM + menu/fanfares", () => {
+    for (const [key, file] of ER_MOBILE_DEFERRED_BGM_FILES.entries()) {
+      expect(ER_ALL_DEFERRED_BGM_FILES.get(key)).toBe(file);
+    }
+    expect(ER_ALL_DEFERRED_BGM_FILES.get("menu")).toBe("menu.mp3");
+    expect(ER_ALL_DEFERRED_BGM_FILES.get("level_up_fanfare")).toBe("bw/level_up_fanfare.mp3");
+    expect(ER_ALL_DEFERRED_BGM_FILES.get("item_fanfare")).toBe("bw/item_fanfare.mp3");
+    expect(ER_ALL_DEFERRED_BGM_FILES.get("minor_fanfare")).toBe("bw/minor_fanfare.mp3");
+    expect(ER_ALL_DEFERRED_BGM_FILES.get("heal")).toBe("bw/heal.mp3");
+    expect(ER_ALL_DEFERRED_BGM_FILES.get("evolution_fanfare")).toBe("bw/evolution_fanfare.mp3");
+  });
+
+  it("Round 2 biome core specs & boot allowlists preserve exact animated bases/props", () => {
+    expect(ER_BOOT_BIOMES.has(BiomeId.TOWN)).toBe(true);
+    expect(ER_BOOT_BIOMES.has(BiomeId.PLAINS)).toBe(true);
+    expect(ER_BOOT_BIOMES.has(BiomeId.DOJO)).toBe(false);
+    expect(ER_BOOT_SHOP_KEEPERS.size).toBe(2);
+
+    const endSpecs = getBiomeCoreAssetSpecs(BiomeId.END);
+    expect(endSpecs.find(s => s.key === "end_a")?.atlas).toBe(true);
+    expect(endSpecs.find(s => s.key === "end_b")?.atlas).toBe(true);
+    expect(endSpecs.find(s => s.key === "end_b_3")?.atlas).toBe(true);
+
+    const ppSpecs = getBiomeCoreAssetSpecs(BiomeId.POWER_PLANT);
+    expect(getBiomeHasProps(BiomeId.POWER_PLANT)).toBe(true);
+    expect(ppSpecs.find(s => s.key === "power_plant_b_3")?.atlas).toBe(true);
+    expect(ppSpecs.find(s => s.key === "power_plant_b_1")?.atlas).toBe(false);
+
+    expect(ER_DEFERRED_ITEM_ICON_KEYS.length).toBe(66);
+    expect(getDeferredItemIconPath("er_life_orb")).toBe("images/items/er/er_life_orb.png");
   });
 });

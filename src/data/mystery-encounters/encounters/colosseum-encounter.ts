@@ -23,6 +23,7 @@ import { applyAbAttrs } from "#abilities/apply-ab-attrs";
 import { CLASSIC_MODE_MYSTERY_ENCOUNTER_WAVES } from "#app/constants";
 import { globalScene } from "#app/global-scene";
 import { erRecordColosseumFlawlessClear } from "#data/elite-redux/er-achievement-detection";
+import { ensureBiomeCoreAssetsLoaded } from "#data/elite-redux/er-deferred-assets";
 import { setErColosseumBattleActive } from "#data/elite-redux/er-trainer-runtime-hook";
 import { trainerConfigs } from "#data/trainers/trainer-config";
 import { BattlerTagType } from "#enums/battler-tag-type";
@@ -106,7 +107,12 @@ function getGauntlet(): ColosseumChallenger[] {
  */
 function applyColosseumArena(): void {
   const biome = BiomeId.DOJO;
-  globalScene.arenaBg.setTexture(`${getBiomeKey(biome)}_bg`);
+  const bgKey = `${getBiomeKey(biome)}_bg`;
+  ensureBiomeCoreAssetsLoaded(globalScene, biome, () => {
+    if (globalScene.arenaBg?.scene && globalScene.textures?.exists(bgKey)) {
+      globalScene.arenaBg.setTexture(bgKey);
+    }
+  });
   globalScene.arenaPlayer.setBiome(biome);
   globalScene.arenaEnemy.setBiome(biome);
   globalScene.arenaNextEnemy.setBiome(biome);

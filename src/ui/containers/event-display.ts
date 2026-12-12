@@ -57,6 +57,18 @@ export class TimedEventDisplay extends Phaser.GameObjects.Container {
       const showTimer = this.event.eventType !== EventType.NO_TIMER_DISPLAY;
       const yPosition = globalScene.scaledCanvas.height - padding - (showTimer ? 10 : 0) - (this.event.yOffset ?? 0);
       this.banner = new Phaser.GameObjects.Image(globalScene, this.availableWidth / 2, yPosition - padding, key);
+      if (globalScene.textures && !globalScene.textures.exists(key) && globalScene.load) {
+        const bannerKey = key;
+        globalScene.load.once(`${Phaser.Loader.Events.FILE_KEY_COMPLETE}image-${bannerKey}`, () => {
+          if (this.banner?.scene && globalScene.textures.exists(bannerKey)) {
+            this.banner.setTexture(bannerKey);
+          }
+        });
+        globalScene.loadImage(bannerKey, "events");
+        if (!globalScene.load.isLoading()) {
+          globalScene.load.start();
+        }
+      }
       this.banner.setName("img-event-banner");
       this.banner.setOrigin(0.5, 1);
       this.banner.setScale(this.event.scale ?? 0.18);

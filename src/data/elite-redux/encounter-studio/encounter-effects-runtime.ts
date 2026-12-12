@@ -7,6 +7,7 @@ import { speciesEggMoves } from "#data/balance/moves/egg-moves";
 import { allMoves, modifierTypes } from "#data/data-lists";
 import { Egg } from "#data/egg";
 import { getErCustomTrainers, resolveErCustomTrainerParty } from "#data/elite-redux/er-custom-trainers";
+import { ensureBiomeCoreAssetsLoaded } from "#data/elite-redux/er-deferred-assets";
 import { getErStarterDataRootId } from "#data/elite-redux/er-redux-dex-redirect";
 import { INTERNAL_MOVE_IDS } from "#data/elite-redux/internal-moves";
 import { applyMoveAuraToSide } from "#data/elite-redux/move-studio/move-aura-hook";
@@ -914,11 +915,16 @@ export async function executeEffects(
         globalScene.newArena(nextBiome);
         const biomeKey = getBiomeKey(nextBiome);
         if (globalScene.arenaBg && biomeKey) {
-          try {
-            globalScene.arenaBg.setTexture(`${biomeKey}_bg`);
-          } catch {
-            // ignore if texture not yet loaded
-          }
+          const bgKey = `${biomeKey}_bg`;
+          ensureBiomeCoreAssetsLoaded(globalScene, nextBiome, () => {
+            try {
+              if (globalScene.arenaBg?.scene && globalScene.textures?.exists(bgKey)) {
+                globalScene.arenaBg.setTexture(bgKey);
+              }
+            } catch {
+              // ignore if texture not yet loaded
+            }
+          });
         }
         break;
       }

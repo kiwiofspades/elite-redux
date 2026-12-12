@@ -29,6 +29,7 @@
 // =============================================================================
 
 import { globalScene } from "#app/global-scene";
+import { addItemIconSprite } from "#data/elite-redux/er-item-icon";
 import { erIsHeldItemDisabled } from "#data/battler-tags";
 import { HitResult } from "#enums/hit-result";
 import { ModifierTier } from "#enums/modifier-tier";
@@ -162,7 +163,7 @@ export class ErReactiveItemModifier extends PokemonHeldItemModifier {
       // alone left the anchor at 12, dropping ER icons 6px below vanilla neighbours
       // in the items row (live report 2026-07-17).
       const summary = globalScene.add.container(0, 0);
-      const summaryItem = globalScene.add.sprite(0, 12, ER_REACTIVE_CONFIG[this.kind].icon);
+      const summaryItem = addItemIconSprite(0, 12, ER_REACTIVE_CONFIG[this.kind].icon);
       summaryItem.setOrigin(0, 0.5);
       summary.add(summaryItem);
       const summaryStack = this.getIconStackText();
@@ -184,7 +185,7 @@ export class ErReactiveItemModifier extends PokemonHeldItemModifier {
       container.add(pokemonIcon);
       container.setName(pokemon.id.toString());
     }
-    const item = globalScene.add.sprite(16, 16, ER_REACTIVE_CONFIG[this.kind].icon);
+    const item = addItemIconSprite(16, 16, ER_REACTIVE_CONFIG[this.kind].icon);
     item.setScale(0.5);
     item.setOrigin(0, 0.5);
     container.add(item);
