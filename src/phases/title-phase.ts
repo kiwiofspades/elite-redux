@@ -90,6 +90,7 @@ import { getDailyRunStarterModifiers, regenerateModifierPoolThresholds } from "#
 import { vouchers } from "#system/voucher";
 import type { Starter } from "#types/save-data";
 import type { OptionSelectConfig, OptionSelectItem } from "#ui/abstract-option-select-ui-handler";
+import { ER_BIOME_SHOP_KEEPERS } from "#ui/biome-shop-ui-handler";
 import { CoopLobbyStage } from "#ui/coop-lobby-stage";
 import { SaveSlotUiMode } from "#ui/save-slot-select-ui-handler";
 import { DomShowdownEditorTextInput, DomShowdownPasteInput } from "#ui/showdown-editor-text-input";
@@ -202,7 +203,18 @@ export class TitlePhase extends Phase {
     if (shouldUseMobileBootMitigations()) {
       loadEliteReduxCustomIconsInBackground(globalScene);
     }
-    startDeferredPostTitlePreload(globalScene);
+    let eventBannerKey: string | null = null;
+    if (timedEventManager.activeEventHasBanner()) {
+      let lang = i18next.resolvedLanguage ?? "en";
+      if (!timedEventManager.getEventBannerLangs().includes(lang)) {
+        lang = "en";
+      }
+      eventBannerKey = `${timedEventManager.getEventBannerFilename()}-${lang}`;
+    }
+    startDeferredPostTitlePreload(globalScene, {
+      eventBannerKey,
+      shopKeepers: ER_BIOME_SHOP_KEEPERS,
+    });
 
     // ER Community Challenge: clear any forced difficulty / species whitelist a
     // previous community card may have set, so returning to the title never leaks

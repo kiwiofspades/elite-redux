@@ -15,12 +15,17 @@ import { getCachedUrl } from "#utils/fetch-utils";
 import i18next from "i18next";
 import type { GameObjects } from "phaser";
 
-type BattleSceneLoader = () => Promise<typeof Phaser.Scene>;
+export interface GameRuntimeModule {
+  BattleScene: typeof Phaser.Scene;
+  initializeGameYielding: () => Promise<void>;
+}
 
-let pendingBattleSceneLoader: BattleSceneLoader | null = null;
+type GameRuntimeLoader = () => Promise<GameRuntimeModule>;
 
-export function setPendingBattleSceneLoader(loader: BattleSceneLoader): void {
-  pendingBattleSceneLoader = loader;
+let pendingGameRuntimeLoader: GameRuntimeLoader | null = null;
+
+export function setPendingGameRuntimeLoader(loader: GameRuntimeLoader): void {
+  pendingGameRuntimeLoader = loader;
 }
 
 export class LoadingScene extends SceneBase {
@@ -33,8 +38,7 @@ export class LoadingScene extends SceneBase {
    * BattleScene chunk have finished downloading/initializing in parallel with
    * Phaser's boot asset fetches.
    */
-  private erInitPromise: Promise<void> | null = null;
-  private battleScenePromise: Promise<typeof Phaser.Scene | null> | null = null;
+  private gameRuntimePromise: Promise<typeof Phaser.Scene | null> | null = null;
 
   constructor() {
     super(LoadingScene.KEY);
@@ -45,10 +49,15 @@ export class LoadingScene extends SceneBase {
   preload() {
     localPing();
 
-    // Kick off BattleScene + game-data init dynamically RIGHT AFTER <canvas> mounts
-    // so JS chunk streaming & data initialization overlap completely with asset downloads!
-    this.battleScenePromise = pendingBattleSceneLoader ? pendingBattleSceneLoader() : Promise.resolve(null);
-    this.erInitPromise = import("#app/init/init").then(m => m.initializeGameYielding());
+    // Kick off the single unified game-runtime chunk (BattleScene + game-data init)
+    // RIGHT AFTER <canvas> mounts so JS download + yielding init overlap with asset fetches
+    // without splitting the circular class graph across multiple dynamic entry chunks.
+    this.gameRuntimePromise = pendingGameRuntimeLoader
+      ? pendingGameRuntimeLoader().then(async runtime => {
+          await runtime.initializeGameYielding();
+          return runtime.BattleScene;
+        })
+      : Promise.resolve(null);
 
     // Load essential Title/UI/starting-biome assets only; non-title biomes, items/er,
     // battle-info overlays, extra weather layers, CGs, WAV battle SFX, menu/fanfare audio,
@@ -536,10 +545,7 @@ export class LoadingScene extends SceneBase {
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.handleDestroy());
     // Wait for both BattleScene chunk + yielding game-data initialization to finish
     // before transitioning into BattleScene (both streamed in parallel with preload assets).
-    const [BattleSceneClass] = await Promise.all([
-      this.battleScenePromise ?? Promise.resolve(null),
-      this.erInitPromise ?? Promise.resolve(),
-    ]);
+    const BattleSceneClass = await (this.gameRuntimePromise ?? Promise.resolve(null));
     if (BattleSceneClass && !this.scene.get("battle")) {
       this.scene.add("battle", BattleSceneClass, false);
     }

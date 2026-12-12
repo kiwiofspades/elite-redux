@@ -20,7 +20,6 @@ import { ER_MOBILE_DEFERRED_BGM_FILES } from "#data/elite-redux/er-mobile-perfor
 import { BiomeId } from "#enums/biome-id";
 import { enumValueToKey, getEnumValues } from "#utils/enums";
 import { getCachedUrl } from "#utils/fetch-utils";
-import i18next from "i18next";
 import Phaser from "phaser";
 import erCustomItemsJson from "./er-custom-items.json";
 
@@ -543,7 +542,12 @@ let postTitlePrefetchStarted = false;
  * paced batches AFTER the title screen is already visible and interactive, so
  * normal gameplay never waits while initial boot stays blazing fast.
  */
-export function startDeferredPostTitlePreload(scene: BattleScene): void {
+export interface DeferredPostTitleOptions {
+  eventBannerKey?: string | null;
+  shopKeepers?: readonly string[];
+}
+
+export function startDeferredPostTitlePreload(scene: BattleScene, options?: DeferredPostTitleOptions): void {
   if (postTitlePrefetchStarted || import.meta.env?.MODE === "test") {
     return;
   }
@@ -558,7 +562,15 @@ export function startDeferredPostTitlePreload(scene: BattleScene): void {
   const seenImages = new Set<string>();
 
   // --- TIER 1: Immediate gameplay essentials (menu BGM, event banner, items, battle UI, weather, SFX, fanfares) ---
-  // 1a. Active event banner + non-starting shopkeepers are resolved lazily below (keeps this module a pure leaf with zero circular imports).
+  // 1a. Active event banner (if any, passed from TitlePhase so this stays a pure leaf module)
+  if (options?.eventBannerKey) {
+    seenImages.add(options.eventBannerKey);
+    tasks.push({
+      kind: "image",
+      key: options.eventBannerKey,
+      url: getCachedUrl(`images/events/${options.eventBannerKey}.png`),
+    });
+  }
 
   // 1b. Menu music + short battle/item/heal fanfares
   for (const bgmKey of ["menu", "level_up_fanfare", "item_fanfare", "minor_fanfare", "heal", "evolution_fanfare"]) {
@@ -636,35 +648,16 @@ export function startDeferredPostTitlePreload(scene: BattleScene): void {
     }
   }
 
-  // Resolve event banner & non-starting shopkeepers lazily (already in memory once BattleScene is live)
-  void Promise.all([import("#app/global-event-manager"), import("#ui/biome-shop-ui-handler")])
-    .then(([{ timedEventManager }, { ER_BIOME_SHOP_KEEPERS }]) => {
-      if (timedEventManager.activeEventHasBanner()) {
-        let lang = i18next.resolvedLanguage ?? "en";
-        const availableLangs = timedEventManager.getEventBannerLangs();
-        if (!availableLangs.includes(lang)) {
-          lang = "en";
-        }
-        const bannerKey = `${timedEventManager.getEventBannerFilename()}-${lang}`;
-        if (!seenImages.has(bannerKey)) {
-          seenImages.add(bannerKey);
-          tasks.unshift({ kind: "image", key: bannerKey, url: getCachedUrl(`images/events/${bannerKey}.png`) });
-        }
-      }
-      for (const keeper of ER_BIOME_SHOP_KEEPERS) {
-        if (!ER_BOOT_SHOP_KEEPERS.has(keeper)) {
-          tasks.push({
-            kind: "atlas",
-            key: keeper,
-            png: getCachedUrl(`images/trainer/${keeper}.png`),
-            json: getCachedUrl(`images/trainer/${keeper}.json`),
-          });
-        }
-      }
-    })
-    .catch(() => {
-      // ignore if scene tore down
-    });
+  for (const keeper of options?.shopKeepers ?? []) {
+    if (!ER_BOOT_SHOP_KEEPERS.has(keeper)) {
+      tasks.push({
+        kind: "atlas",
+        key: keeper,
+        png: getCachedUrl(`images/trainer/${keeper}.png`),
+        json: getCachedUrl(`images/trainer/${keeper}.json`),
+      });
+    }
+  }
 
   const BATCH_SIZE = 16;
   let index = 0;

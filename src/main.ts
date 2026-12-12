@@ -32,8 +32,8 @@ preventDoubleTapZoom();
 const loadingSceneModulePromise = import("./loading-scene");
 
 async function startGame(): Promise<void> {
-  const { LoadingScene, setPendingBattleSceneLoader } = await loadingSceneModulePromise;
-  setPendingBattleSceneLoader(() => import("./battle-scene").then(m => m.BattleScene));
+  const { LoadingScene, setPendingGameRuntimeLoader } = await loadingSceneModulePromise;
+  setPendingGameRuntimeLoader(() => import("./game-runtime"));
   const gameConfig: Phaser.Types.Core.GameConfig = {
     type: Phaser.WEBGL,
     parent: "app",
