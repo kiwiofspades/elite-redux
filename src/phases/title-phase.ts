@@ -35,6 +35,7 @@ import { buildInfernoFeed } from "#data/elite-redux/er-community-challenge-infer
 import { applyCommunityChallengeToRun } from "#data/elite-redux/er-community-challenge-launch";
 import type { CommunityChallengeConfig } from "#data/elite-redux/er-community-challenges";
 import { resetCommunityRunState } from "#data/elite-redux/er-community-run-state";
+import { startDeferredPostTitlePreload } from "#data/elite-redux/er-deferred-assets";
 import { resetFunModeConfig } from "#data/elite-redux/er-fun-mode";
 import { loadEliteReduxCustomIconsInBackground } from "#data/elite-redux/er-ios-icon-preload";
 import { shouldUseMobileBootMitigations } from "#data/elite-redux/er-mobile-performance";
@@ -201,6 +202,7 @@ export class TitlePhase extends Phase {
     if (shouldUseMobileBootMitigations()) {
       loadEliteReduxCustomIconsInBackground(globalScene);
     }
+    startDeferredPostTitlePreload(globalScene);
 
     // ER Community Challenge: clear any forced difficulty / species whitelist a
     // previous community card may have set, so returning to the title never leaks

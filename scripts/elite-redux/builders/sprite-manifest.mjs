@@ -123,7 +123,33 @@ export interface ErSpriteEntry {
   readonly paths: ErSpritePaths;
 }
 
-export const ER_SPRITE_MANIFEST: readonly ErSpriteEntry[] = ${JSON.stringify(entries, null, 2)} as const;
+const SPRITE_ROOT = "assets/images/pokemon/elite-redux";
+
+function buildSpritePaths(slug: string): ErSpritePaths {
+  const base = \`\${SPRITE_ROOT}/\${slug}\`;
+  return {
+    front: \`\${base}/front.png\`,
+    back: \`\${base}/back.png\`,
+    icon: \`\${base}/icon.png\`,
+    animFront: \`\${base}/anim_front.png\`,
+    footprint: \`\${base}/footprint.png\`,
+    shinyFront: \`\${base}/shiny.png\`,
+    shinyBack: \`\${base}/shiny-back.png\`,
+    shinyPlusFront: \`\${base}/shiny-2.png\`,
+    shinyPlusBack: \`\${base}/shiny-back-2.png\`,
+    shinyUltraFront: \`\${base}/shiny-3.png\`,
+    shinyUltraBack: \`\${base}/shiny-back-3.png\`,
+  };
+}
+
+const ER_SPRITE_ROWS: readonly (readonly [number, string, string])[] = ${JSON.stringify(entries.map(e => [e.speciesId, e.speciesConst, e.slug]))};
+
+export const ER_SPRITE_MANIFEST: readonly ErSpriteEntry[] = ER_SPRITE_ROWS.map(([speciesId, speciesConst, slug]) => ({
+  speciesId,
+  speciesConst,
+  slug,
+  paths: buildSpritePaths(slug),
+}));
 `;
   if (flags.dryRun) {
     console.log(`[er:sprites] would emit ${entries.length} sprite manifest entries`);

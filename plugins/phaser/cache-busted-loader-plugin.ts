@@ -1,4 +1,3 @@
-import { globalManifest } from "#app/global-manifest";
 import { coerceArray } from "#utils/array";
 import { getCachedUrl } from "#utils/fetch-utils";
 
@@ -97,12 +96,9 @@ export class CacheBustedLoaderPlugin extends Phaser.Loader.LoaderPlugin {
       return;
     }
 
-    const manifest = globalManifest;
-    if (manifest) {
-      for (const item of list) {
-        if (typeof item.url === "string") {
-          item.url = getCachedUrl(item.url.replace(/\/\//g, "/"));
-        }
+    for (const item of list) {
+      if (typeof item.url === "string" && !/^(?:https?:|data:|blob:|\/\/)/i.test(item.url)) {
+        item.url = getCachedUrl(item.url.replace(/\/{2,}/g, "/"));
       }
     }
 
@@ -178,6 +174,17 @@ export class CacheBustedLoaderPlugin extends Phaser.Loader.LoaderPlugin {
       (record.kind === "atlas" || record.kind === "image" || record.kind === "spritesheet")
       && this.textureManager.exists(key)
     ) {
+      return;
+    }
+
+    // A confirmed HTTP 404 means the asset does not exist on the origin; retrying twice
+    // with cache-busters and a fallback mirror only stalls the loader and connection pool.
+    const httpStatus = (file as unknown as { xhrLoader?: { status?: number } }).xhrLoader?.status;
+    if (httpStatus === 404) {
+      if (!this.permanentlyFailed.has(key)) {
+        this.permanentlyFailed.add(key);
+        console.error(`[asset-retry] PERMANENT 404 key=${key} url=${primaryUrl(record)}`);
+      }
       return;
     }
 
@@ -260,6 +267,9 @@ export class CacheBustedLoaderPlugin extends Phaser.Loader.LoaderPlugin {
    * `undefined` for paths that are not CDN-served (keep the cache-buster retry).
    */
   private toFastly(url: string): string | undefined {
+    if (/\.r2\.dev\//i.test(url)) {
+      return;
+    }
     if (/jsdelivr\.net/i.test(url)) {
       // Already an absolute jsDelivr URL (defensive): just swap the edge host.
       return url.replace(/\/\/[a-z0-9.-]*jsdelivr\.net/i, "//fastly.jsdelivr.net");

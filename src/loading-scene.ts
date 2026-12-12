@@ -1,11 +1,11 @@
 import { timedEventManager } from "#app/global-event-manager";
-import { initializeGame, initializeGameYielding } from "#app/init/init";
+import { initializeGameYielding } from "#app/init/init";
 import { SceneBase } from "#app/scene-base";
 import { isMobile } from "#app/touch-controls";
 import { getErBiomeBackgroundTextureKeys } from "#data/elite-redux/er-biome-backgrounds";
 import { markBootMilestone } from "#data/elite-redux/er-boot-diagnostics";
-import { getEliteReduxCustomIconLoads } from "#data/elite-redux/er-ios-icon-preload";
-import { shouldUseMobileBootMitigations } from "#data/elite-redux/er-mobile-performance";
+import { ER_BOOT_BIOMES, ER_BOOT_SHOP_KEEPERS } from "#data/elite-redux/er-deferred-assets";
+import { ER_PACKED_ICON_ATLAS_KEYS } from "#data/elite-redux/er-icon-atlas";
 import { BiomeId } from "#enums/biome-id";
 import { GachaType } from "#enums/gacha-types";
 import { getBiomeHasProps } from "#field/arena";
@@ -14,9 +14,16 @@ import { ER_BIOME_SHOP_KEEPERS } from "#ui/biome-shop-ui-handler";
 import { getWindowVariantSuffix, WindowVariant } from "#ui/ui-theme";
 import { hasAllLocalizedSprites, localPing } from "#utils/common";
 import { enumValueToKey, getEnumValues } from "#utils/enums";
+import { getCachedUrl } from "#utils/fetch-utils";
 import i18next from "i18next";
 import type { GameObjects } from "phaser";
 import erCustomItemsJson from "./data/elite-redux/er-custom-items.json";
+
+let pendingBattleScenePromise: Promise<typeof Phaser.Scene> | null = null;
+
+export function setPendingBattleSceneLoader(promise: Promise<typeof Phaser.Scene>): void {
+  pendingBattleScenePromise = promise;
+}
 
 export class LoadingScene extends SceneBase {
   public static readonly KEY = "loading";
@@ -169,7 +176,9 @@ export class LoadingScene extends SceneBase {
     // Preload the curated set so the market shows one without an on-the-fly
     // atlas load. The backdrop is the live biome scenery (already loaded).
     for (const keeper of ER_BIOME_SHOP_KEEPERS) {
-      this.loadAtlas(keeper, "trainer");
+      if (ER_BOOT_SHOP_KEEPERS.has(keeper)) {
+        this.loadAtlas(keeper, "trainer");
+      }
     }
     this.loadAtlas("bg", "ui")
       .loadAtlas("prompt", "ui")
@@ -318,28 +327,9 @@ export class LoadingScene extends SceneBase {
       .loadAtlas("pb", "")
       .loadAtlas("items", "");
 
-    this.load
-      .bitmapFont("item-count", "fonts/item-count.png", "fonts/item-count.xml")
-      .video("evo_bg", "images/effects/evo_bg.mp4", true);
-
-    // ER (#7 "fainted Pokemon on the battlefield"): the Phaser video LOADER has no
-    // per-file crossOrigin argument, so the CDN-served (cross-origin) evo_bg
-    // <video> is tainted. When the evolution scene later uploads a frame as a
-    // WebGL texture, texImage2D throws an UNCAUGHT SecurityError ("the video
-    // element contains cross-origin data"); that aborts Phaser's render loop
-    // mid-frame, so the battlefield is left drawn in its pre-cleanup state - a
-    // just-fainted enemy stays visible while the game logic continues underneath.
-    // Bake crossOrigin "anonymous" into the cached entry once it loads, so every
-    // `add.video(.., "evo_bg")` (EvolutionPhase + the Weird Dream encounter)
-    // builds a CORS-clean element. jsDelivr sends Access-Control-Allow-Origin: *,
-    // so the texture is never tainted. Mirrors the intro video's existing
-    // loadURL(.., "anonymous") fix (see `intro.loadURL` below).
-    this.load.once(`${Phaser.Loader.Events.FILE_KEY_COMPLETE}video-evo_bg`, () => {
-      const evoBg = this.cache.video.get("evo_bg");
-      if (evoBg) {
-        evoBg.crossOrigin = "anonymous";
-      }
-    });
+    // evo_bg.mp4 (4.7 MB) is deferred to post-title prefetch + on-demand createEvoBgVideo()
+    // with the same crossOrigin="anonymous" guarantee (see er-deferred-assets.ts).
+    this.load.bitmapFont("item-count", getCachedUrl("fonts/item-count.png"), getCachedUrl("fonts/item-count.xml"));
 
     // Get current lang and load the types atlas for it. English will only load types while all other languages will load types and types_<lang>
     const lang = i18next.resolvedLanguage ?? "en";
@@ -528,15 +518,9 @@ export class LoadingScene extends SceneBase {
     // Each is loaded on demand at first play - playBgm / playSoundWithoutBgm look its `bw/`
     // filename up in ER_MOBILE_DEFERRED_BGM_FILES so the on-demand fetch resolves seamlessly.
     // Desktop keeps the eager path (identical set + load order).
-    if (shouldUseMobileBootMitigations()) {
-      markBootMilestone("ios-bgm-deferred");
-    } else {
-      this.loadBgm("victory_trainer", "bw/victory_trainer.mp3")
-        .loadBgm("victory_team_plasma", "bw/victory_team_plasma.mp3")
-        .loadBgm("victory_gym", "bw/victory_gym.mp3")
-        .loadBgm("victory_champion", "bw/victory_champion.mp3")
-        .loadBgm("evolution", "bw/evolution.mp3");
-    }
+    // Defer the 5 heavy non-title BGM tracks (6.8 MB / ~146 MB decoded PCM) on ALL platforms;
+    // BattleScene loads each seamlessly on first play via ER_MOBILE_DEFERRED_BGM_FILES.
+    markBootMilestone("ios-bgm-deferred");
     this.loadBgm("evolution_fanfare", "bw/evolution_fanfare.mp3");
 
     this.loadLoadingScreen();
@@ -545,11 +529,9 @@ export class LoadingScene extends SceneBase {
     // during boot - on a slow mobile device that can trip the kill-the-tab watchdog. On mobile
     // run it yielding between phases and await it in create() before the battle scene starts
     // (init order/semantics are identical). Desktop keeps the single synchronous pass.
-    if (shouldUseMobileBootMitigations()) {
-      this.erInitPromise = initializeGameYielding();
-    } else {
-      initializeGame();
-    }
+    // Always run yielding init so preload() returns immediately and Phaser starts asset
+    // downloads in parallel with game-data initialization (create() awaits completion).
+    this.erInitPromise = initializeGameYielding();
   }
 
   private loadLoadingScreen() {
@@ -678,7 +660,7 @@ export class LoadingScene extends SceneBase {
         // frame is uploaded as a texture — which could freeze the intro for some
         // first-time users. jsDelivr sends Access-Control-Allow-Origin: *, so the
         // anonymous request loads cleanly and the texture is never tainted.
-        intro.loadURL("images/intro_dark.mp4", true, "anonymous");
+        intro.loadURL(getCachedUrl("images/intro_dark.mp4"), true, "anonymous");
         if (mobile) {
           intro.video?.setAttribute("webkit-playsinline", "webkit-playsinline");
           intro.video?.setAttribute("playsinline", "playsinline");
@@ -726,8 +708,12 @@ export class LoadingScene extends SceneBase {
     // #mobile-stability: ensure the yielding mobile init has fully completed before the battle
     // scene (and its title phase) run, so every species/move/ability is registered. No-op
     // on desktop, where init already ran synchronously in preload.
-    if (this.erInitPromise) {
-      await this.erInitPromise;
+    const [BattleSceneClass] = await Promise.all([
+      pendingBattleScenePromise ?? Promise.resolve(null),
+      this.erInitPromise ?? Promise.resolve(),
+    ]);
+    if (BattleSceneClass && !this.scene.get("battle")) {
+      this.scene.add("battle", BattleSceneClass, false);
     }
     this.scene.start("battle");
   }
@@ -752,9 +738,11 @@ export class LoadingScene extends SceneBase {
       this.loadImage(`${btKey}_bg`, "arenas");
       // ER backgrounds may provide several coherent scenes and hand-painted
       // time-of-day frames. The base key above remains the universal fallback.
-      for (const backgroundKey of getErBiomeBackgroundTextureKeys(bt)) {
-        if (backgroundKey !== `${btKey}_bg`) {
-          this.loadImage(backgroundKey, "arenas");
+      if (ER_BOOT_BIOMES.has(bt)) {
+        for (const backgroundKey of getErBiomeBackgroundTextureKeys(bt)) {
+          if (backgroundKey !== `${btKey}_bg`) {
+            this.loadImage(backgroundKey, "arenas");
+          }
         }
       }
       if (isBaseAnimated) {
@@ -835,29 +823,12 @@ export class LoadingScene extends SceneBase {
         this.loadAtlas(`pokemon_icons_${i}v`, "");
       }
     }
-    // #ios-stability (P3): the ~1,850 ER-custom icon requests are pulled OUT of the
-    // blocking mobile boot preload and streamed at the title instead (title-phase.ts ->
-    // loadEliteReduxCustomIconsInBackground), so the fetch fan can't stall the WKWebView
-    // connection pool during the pre-title crash window. Desktop keeps the eager preload.
-    if (shouldUseMobileBootMitigations()) {
-      markBootMilestone("ios-icons-deferred");
-    } else {
-      this.loadEliteReduxCustomIcons();
+    // Elite Redux: load the 2 packed 32x32 ER-custom icon atlas sheets (4 HTTP requests
+    // total instead of ~1,960 individual er_icon__<slug> requests) on BOTH desktop and mobile.
+    // Any brand-new unpacked species transparently falls back to lazy per-slug loading.
+    for (const key of ER_PACKED_ICON_ATLAS_KEYS) {
+      this.loadAtlas(key, "");
     }
     return this;
-  }
-
-  /**
-   * Elite Redux: pre-load every ER-custom species icon atlas so the
-   * starter-select grid doesn't flash blank slots while atlases stream
-   * in lazily. Each ER custom has its own per-slug atlas
-   * (`er_icon__{slug}`) — pokerogue's vanilla bundled `pokemon_icons_N`
-   * has no frames for id >= 10000. The load list is the single source of
-   * truth shared with the mobile background streamer (legacy filename: er-ios-icon-preload.ts).
-   */
-  private loadEliteReduxCustomIcons(): void {
-    for (const load of getEliteReduxCustomIconLoads()) {
-      this.loadAtlas(load.key, `pokemon/elite-redux/${load.slug}`, load.file);
-    }
   }
 }

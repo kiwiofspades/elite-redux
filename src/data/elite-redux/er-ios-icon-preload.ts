@@ -21,6 +21,7 @@
 
 import type { BattleScene } from "#app/battle-scene";
 import { markBootMilestone } from "#data/elite-redux/er-boot-diagnostics";
+import { arePackedErIconAtlasesLoaded } from "#data/elite-redux/er-icon-atlas";
 import { ER_NEWCOMER_FRONT_ICON_SLUGS, ER_NEWCOMER_ICON_SLUGS } from "#data/elite-redux/er-newcomer-species";
 import { ER_FAKEMON_PITCH_SPECIES } from "#data/elite-redux/er-fakemon-pitch-species";
 import { isNewPokemonContentEnabled } from "#data/elite-redux/er-new-pokemon-gate";
@@ -93,6 +94,12 @@ export function loadEliteReduxCustomIconsInBackground(scene: BattleScene): void 
     return;
   }
   backgroundLoadStarted = true;
+  // Packed sheets already contain all shipped ER custom icons in 4 HTTP requests;
+  // any newly added unpacked species loads lazily on demand in loadAssets.
+  if (arePackedErIconAtlasesLoaded(scene.textures)) {
+    markBootMilestone("ios-icons-bg-done");
+    return;
+  }
 
   const loads = getEliteReduxCustomIconLoads();
   markBootMilestone("ios-icons-bg-start");

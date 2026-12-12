@@ -1,3 +1,4 @@
+import { registerDeferredLegacyUiAsset, shouldPreloadLegacyUi } from "#data/elite-redux/er-deferred-assets";
 import { coerceArray } from "#utils/array";
 import { getCachedUrl } from "#utils/fetch-utils";
 
@@ -32,7 +33,12 @@ export class SceneBase extends Phaser.Scene {
     this.load.image(key, getCachedUrl(path));
     if (folder.startsWith("ui")) {
       folder = folder.replace("ui", "ui/legacy");
-      this.load.image(`${key}_legacy`, getCachedUrl(`images/${folder}/${filename}`));
+      const legacyUrl = getCachedUrl(`images/${folder}/${filename}`);
+      if (shouldPreloadLegacyUi()) {
+        this.load.image(`${key}_legacy`, legacyUrl);
+      } else {
+        registerDeferredLegacyUiAsset({ kind: "image", key: `${key}_legacy`, url: legacyUrl });
+      }
     }
     return this;
   }
@@ -45,10 +51,15 @@ export class SceneBase extends Phaser.Scene {
     });
     if (folder.startsWith("ui")) {
       folder = folder.replace("ui", "ui/legacy");
-      this.load.spritesheet(`${key}_legacy`, getCachedUrl(`images/${folder}/${filename}`), {
-        frameWidth: size,
-        frameHeight: size,
-      });
+      const legacyUrl = getCachedUrl(`images/${folder}/${filename}`);
+      if (shouldPreloadLegacyUi()) {
+        this.load.spritesheet(`${key}_legacy`, legacyUrl, {
+          frameWidth: size,
+          frameHeight: size,
+        });
+      } else {
+        registerDeferredLegacyUiAsset({ kind: "spritesheet", key: `${key}_legacy`, url: legacyUrl, size });
+      }
     }
     return this;
   }
@@ -64,11 +75,13 @@ export class SceneBase extends Phaser.Scene {
     );
     if (folder.startsWith("ui")) {
       folder = folder.replace("ui", "ui/legacy");
-      this.load.atlas(
-        `${key}_legacy`,
-        getCachedUrl(`images/${folder}${filenameRoot}.png`),
-        getCachedUrl(`images/${folder}${filenameRoot}.json`),
-      );
+      const pngUrl = getCachedUrl(`images/${folder}${filenameRoot}.png`);
+      const jsonUrl = getCachedUrl(`images/${folder}${filenameRoot}.json`);
+      if (shouldPreloadLegacyUi()) {
+        this.load.atlas(`${key}_legacy`, pngUrl, jsonUrl);
+      } else {
+        registerDeferredLegacyUiAsset({ kind: "atlas", key: `${key}_legacy`, pngUrl, jsonUrl });
+      }
     }
     return this;
   }

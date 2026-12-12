@@ -1,11 +1,13 @@
 import { globalScene } from "#app/global-scene";
 import { hasTouchscreen } from "#app/touch-controls";
 import { isDev } from "#constants/app-constants";
+import { loadDeferredLegacyUiAssets, recordLegacyUiPreference } from "#data/elite-redux/er-deferred-assets";
 import { EaseType } from "#enums/ease-type";
 import { MoneyFormat } from "#enums/money-format";
 import { PlayerGender } from "#enums/player-gender";
 import { ShopCursorTarget } from "#enums/shop-cursor-target";
 import { UiMode } from "#enums/ui-mode";
+import { UiTheme } from "#enums/ui-theme";
 import { CandyUpgradeNotificationChangedEvent } from "#events/battle-scene";
 import { updateWindowType } from "#ui/ui-theme";
 import i18next from "i18next";
@@ -887,6 +889,10 @@ export function setSetting(setting: string, value: number): boolean {
       break;
     case SettingKeys.UI_Theme:
       globalScene.uiTheme = value;
+      recordLegacyUiPreference(value === UiTheme.LEGACY);
+      if (value === UiTheme.LEGACY && globalScene?.load) {
+        loadDeferredLegacyUiAssets(globalScene);
+      }
       break;
     case SettingKeys.Window_Type:
       updateWindowType(Number.parseInt(Setting[index].options[value].value));

@@ -24,6 +24,31 @@ const REPORT_PATH = resolve(ROOT, "docs/plans/elite-redux-known-missing-sprites.
  */
 export async function loadManifest(manifestPath = MANIFEST_PATH) {
   const text = await readFile(manifestPath, "utf8");
+  const compactMatch = /const ER_SPRITE_ROWS[^=]*=\s*(\[[\s\S]*?\]);/.exec(text);
+  if (compactMatch) {
+    const rows = JSON.parse(compactMatch[1]);
+    return rows.map(([speciesId, speciesConst, slug]) => {
+      const base = `assets/images/pokemon/elite-redux/${slug}`;
+      return {
+        speciesId,
+        speciesConst,
+        slug,
+        paths: {
+          front: `${base}/front.png`,
+          back: `${base}/back.png`,
+          icon: `${base}/icon.png`,
+          animFront: `${base}/anim_front.png`,
+          footprint: `${base}/footprint.png`,
+          shinyFront: `${base}/shiny.png`,
+          shinyBack: `${base}/shiny-back.png`,
+          shinyPlusFront: `${base}/shiny-2.png`,
+          shinyPlusBack: `${base}/shiny-back-2.png`,
+          shinyUltraFront: `${base}/shiny-3.png`,
+          shinyUltraBack: `${base}/shiny-back-3.png`,
+        },
+      };
+    });
+  }
   const m = /export const ER_SPRITE_MANIFEST[^=]*=\s*(\[[\s\S]*?\])\s*as const;/.exec(text);
   if (!m) {
     throw new Error(`Couldn't parse ER_SPRITE_MANIFEST from ${manifestPath}`);

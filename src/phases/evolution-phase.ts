@@ -18,6 +18,7 @@ import {
 } from "#data/elite-redux/coop/coop-runtime";
 import type { CoopAuthorityRole } from "#data/elite-redux/coop/coop-session-binding";
 import { erRecordAchievementEvolution } from "#data/elite-redux/er-achievement-tracker";
+import { createEvoBgVideo } from "#data/elite-redux/er-deferred-assets";
 import { playErPokemonSpriteAnim } from "#data/elite-redux/er-form-sprite-redirect";
 import { pickErCelebrationClipKey } from "#data/elite-redux/er-living-sprite";
 import { notifyMoodyCoordinatorPokemonEvolved } from "#data/elite-redux/moody/moody-runtime-game-adapter";
@@ -379,12 +380,7 @@ export class EvolutionPhase extends Phase {
     this.evolutionContainer = this.evolutionHandler.evolutionContainer;
     this.evolutionBaseBg = this.scene.add.image(0, 0, "default_bg").setOrigin(0);
 
-    this.evolutionBg = this.scene.add
-      .video(0, 0, "evo_bg")
-      .stop()
-      .setOrigin(0)
-      .setScale(0.4359673025)
-      .setVisible(false);
+    this.evolutionBg = createEvoBgVideo(this.scene).stop().setOrigin(0).setScale(0.4359673025).setVisible(false);
 
     this.evolutionBgOverlay = this.scene.add
       .rectangle(0, 0, this.scene.scaledCanvas.width, this.scene.scaledCanvas.height, 0x262626)

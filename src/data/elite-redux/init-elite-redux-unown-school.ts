@@ -62,6 +62,7 @@ import {
 import { allAbilities } from "#data/data-lists";
 import { HpThresholdFormChangeAbAttr } from "#data/elite-redux/archetypes/hp-threshold-form-change";
 import { installErFormSpriteRedirect } from "#data/elite-redux/er-form-sprite-redirect";
+import { resolveErIconAtlasKey, resolveErIconFrame } from "#data/elite-redux/er-icon-atlas";
 import { ER_ID_MAP } from "#data/elite-redux/er-id-map";
 import { ER_SPECIES } from "#data/elite-redux/er-species";
 import { SpeciesFormChangeAbilityTrigger } from "#data/form-change-triggers";
@@ -349,9 +350,9 @@ function installRevelationSpriteRedirect(unown: PokemonSpecies, form: PokemonFor
       ? revelationSpriteId(shiny, variant, back)
       : origSpriteId(female, formIndex, shiny, variant, back);
   sp.getIconAtlasKey = (formIndex, shiny, variant) =>
-    formIndex === revelationIndex ? `er_icon__${slug}` : origIconAtlasKey(formIndex, shiny, variant);
+    formIndex === revelationIndex ? resolveErIconAtlasKey(slug) : origIconAtlasKey(formIndex, shiny, variant);
   sp.getIconId = (female, formIndex, shiny, variant) =>
-    formIndex === revelationIndex ? "0001.png" : origIconId(female, formIndex, shiny, variant);
+    formIndex === revelationIndex ? resolveErIconFrame(slug) : origIconId(female, formIndex, shiny, variant);
 }
 
 /**

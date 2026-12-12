@@ -297,6 +297,8 @@ jobs:
           if [ "$HOST_CHOICE" = "r2" ]; then
             echo "ER_ASSETS_HOST=r2" >> "$GITHUB_ENV"
             echo "ER_ASSETS_R2_BASE=https://pub-c1ea56ba3f104a4c9e57aa4095394be4.r2.dev" >> "$GITHUB_ENV"
+            echo "VITE_ASSET_BASE_URL=https://pub-c1ea56ba3f104a4c9e57aa4095394be4.r2.dev" >> "$GITHUB_ENV"
+            echo "VITE_ASSET_VERSION=${SHA}" >> "$GITHUB_ENV"
           elif [ "$HOST_CHOICE" = "raw" ]; then
             echo "ER_ASSETS_HOST=raw" >> "$GITHUB_ENV"
           fi
@@ -325,6 +327,10 @@ jobs:
             images/types.json
             images/statuses.png
             images/statuses.json
+            images/er_pokemon_icons_0.png
+            images/er_pokemon_icons_0.json
+            images/er_pokemon_icons_1.png
+            images/er_pokemon_icons_1.json
             images/pokemon/elite-redux/infernape_redux/front.png
             images/pokemon/elite-redux/infernape_redux/back.png
             images/pokemon/elite-redux/infernape_redux/icon.png

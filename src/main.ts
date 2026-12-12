@@ -8,8 +8,8 @@ import { preventDoubleTapZoom } from "#app/touch-controls";
 import { isBeta, isDev } from "#constants/app-constants";
 import { initBootDiagnostics } from "#data/elite-redux/er-boot-diagnostics";
 import { isIOSDevice } from "#data/elite-redux/er-ios";
-import { installPerfDiagnostics } from "#utils/perf-diagnostics";
 import { version } from "#package.json";
+import { installPerfDiagnostics } from "#utils/perf-diagnostics";
 import Phaser from "phaser";
 import BBCodeTextPlugin from "phaser3-rex-plugins/plugins/bbcodetext-plugin";
 import InputTextPlugin from "phaser3-rex-plugins/plugins/inputtext-plugin";
@@ -26,9 +26,14 @@ if (isBeta || isDev) {
 
 preventDoubleTapZoom();
 
+// Kick off scene chunk downloads immediately in parallel with font loading so the
+// loading screen mounts as fast as possible while BattleScene streams in parallel.
+const loadingSceneModulePromise = import("./loading-scene");
+const battleSceneClassPromise = import("./battle-scene").then(m => m.BattleScene);
+
 async function startGame(): Promise<void> {
-  const LoadingScene = (await import("./loading-scene")).LoadingScene;
-  const BattleScene = (await import("./battle-scene")).BattleScene;
+  const { LoadingScene, setPendingBattleSceneLoader } = await loadingSceneModulePromise;
+  setPendingBattleSceneLoader(battleSceneClassPromise);
   const gameConfig: Phaser.Types.Core.GameConfig = {
     type: Phaser.WEBGL,
     parent: "app",
@@ -82,10 +87,11 @@ async function startGame(): Promise<void> {
       // it. 15s is generous for any single file, so a real stall fails fast and
       // Phaser's onError fallback runs instead of freezing the run.
       timeout: 15000,
+      crossOrigin: "anonymous",
     },
     antialias: false,
     pipeline: [InvertPostFX] as unknown as Phaser.Types.Core.PipelineConfig,
-    scene: [LoadingScene, BattleScene],
+    scene: [LoadingScene],
     version,
   };
 

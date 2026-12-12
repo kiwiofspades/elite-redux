@@ -168,4 +168,22 @@ describe("CacheBustedLoaderPlugin - asset-load retry (#844)", () => {
       dedicatedRetryKeys.delete("pkmn_battle_atlas");
     }
   });
+
+  it("skips retries immediately on confirmed HTTP 404 to avoid retry storms", () => {
+    const loader = makeLoader();
+    const imageSpy = vi.spyOn(loader, "image");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    loader.image("missing_icon", "images/pokemon/elite-redux/nonexistent/icon.png");
+    expect(imageSpy).toHaveBeenCalledTimes(1);
+
+    const file = latestFile(loader, "missing_icon", "image");
+    (file as unknown as { xhrLoader?: { status?: number } }).xhrLoader = { status: 404 };
+    loader.list.delete(file);
+    loader.emit(Phaser.Loader.Events.FILE_LOAD_ERROR, file);
+
+    expect(imageSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0][0]).toMatch(/PERMANENT 404/);
+  });
 });

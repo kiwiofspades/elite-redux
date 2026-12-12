@@ -37,6 +37,7 @@
 // =============================================================================
 
 import { globalScene } from "#app/global-scene";
+import { hasErIconTexture, resolveErIconAtlasKey, resolveErIconFrame } from "#data/elite-redux/er-icon-atlas";
 import { registerErSpriteAnims } from "#data/elite-redux/er-sprite-anim";
 import { collectAtlasFrameNames } from "#data/pokemon-species";
 import type { PokemonForm, PokemonSpecies } from "#data/pokemon-species";
@@ -98,13 +99,13 @@ export function installErFormSpriteRedirect(form: PokemonForm, slug: string): vo
 
   fm.getSpriteAtlasPath = (_female, _formIndex, shiny, variant, back) => erAtlasPath(slug, shiny, variant, back);
   fm.getSpriteId = (_female, _formIndex, shiny, variant, back) => erSpriteId(slug, shiny, variant, back);
-  fm.getIconAtlasKey = () => `er_icon__${slug}`;
-  fm.getIconId = () => "0001.png";
+  fm.getIconAtlasKey = () => resolveErIconAtlasKey(slug);
+  fm.getIconId = () => resolveErIconFrame(slug);
 
   const origLoadAssets = fm.loadAssets.bind(fm);
   fm.loadAssets = (female, formIndex, shiny, variant, startLoad, back) => {
     const iconKey = `er_icon__${slug}`;
-    if (!globalScene.textures.exists(iconKey)) {
+    if (!hasErIconTexture(slug)) {
       globalScene.loadPokemonAtlas(iconKey, `elite-redux/${slug}/icon`);
     }
     // The SPRITE lives under the ER slug, but the CRY still resolves through the

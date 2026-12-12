@@ -11,6 +11,7 @@ import { Phase } from "#app/phase";
 import type { CoopWaveProgressionPresentationV2 } from "#data/elite-redux/coop/authority-v2/adapters/wave-terminal";
 import { coopLog, coopWarn } from "#data/elite-redux/coop/coop-debug";
 import { observeCoopWaveProgressionPresentation } from "#data/elite-redux/coop/coop-wave-progression-observer";
+import { createEvoBgVideo } from "#data/elite-redux/er-deferred-assets";
 import { playErPokemonSpriteAnim } from "#data/elite-redux/er-form-sprite-redirect";
 import { getTypeRgb } from "#data/type";
 import { Button } from "#enums/buttons";
@@ -271,7 +272,7 @@ class CoopEvolutionPresentation {
     this.handler.canCancel = false;
     this.container = this.handler.evolutionContainer;
     this.baseBg = globalScene.add.image(0, 0, "default_bg").setOrigin(0);
-    this.videoBg = globalScene.add.video(0, 0, "evo_bg").stop().setOrigin(0).setScale(0.4359673025).setVisible(false);
+    this.videoBg = createEvoBgVideo(globalScene).stop().setOrigin(0).setScale(0.4359673025).setVisible(false);
     this.bgOverlay = globalScene.add
       .rectangle(0, 0, globalScene.scaledCanvas.width, globalScene.scaledCanvas.height, 0x262626)
       .setOrigin(0)

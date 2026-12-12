@@ -113,7 +113,7 @@ import {
 import { isErLockedForm, isErLockedSpecies } from "#data/elite-redux/er-locked-species";
 import { getMagicRunMoneyMultiplier } from "#data/elite-redux/er-magic-run";
 import { recordErBiomeVisited } from "#data/elite-redux/er-map-nodes";
-import { ER_MOBILE_DEFERRED_BGM_FILES, shouldUseMobileBootMitigations } from "#data/elite-redux/er-mobile-performance";
+import { ER_MOBILE_DEFERRED_BGM_FILES } from "#data/elite-redux/er-mobile-performance";
 import { erTeamMoneyBonusPercent } from "#data/elite-redux/er-money-streak";
 import { erGauntletActive, erGauntletPickMeType, erGauntletWaveKind } from "#data/elite-redux/er-mystery-gauntlet";
 import { resetErRelicBattleState } from "#data/elite-redux/er-relic-battle-state";
@@ -325,7 +325,7 @@ import {
 } from "#utils/common";
 import { deepMergeSpriteData } from "#utils/data";
 import { getEnumValues } from "#utils/enums";
-import { cachedFetch } from "#utils/fetch-utils";
+import { cachedFetch, getCachedUrl } from "#utils/fetch-utils";
 import { getModifierPoolForType, getModifierType } from "#utils/modifier-utils";
 import { recordAssetDiag } from "#utils/perf-diagnostics";
 import { decodeNickname, getPokemonSpecies } from "#utils/pokemon-utils";
@@ -678,13 +678,15 @@ export class BattleScene extends SceneBase {
     const atlasUrlBase = `images/pokemon/${variant ? "variant/" : ""}${experimental ? "exp/" : ""}${atlasPath}`;
     // ER: remember the resolved URLs so installErAtlasRetry can re-issue the whole
     // atlas with a cache-buster if this load errors (poisoned-cache bypass).
-    this.erAtlasUrlsByKey.set(key, { png: `${atlasUrlBase}.png`, json: `${atlasUrlBase}.json` });
+    const pngUrl = getCachedUrl(`${atlasUrlBase}.png`);
+    const jsonUrl = getCachedUrl(`${atlasUrlBase}.json`);
+    this.erAtlasUrlsByKey.set(key, { png: pngUrl, json: jsonUrl });
     // ER (#844): this key's load-error retry is owned by installErAtlasRetry below;
     // tell the generic CacheBustedLoaderPlugin retry to leave it alone so the two
     // mechanisms never double-issue a retry for the same pokemon atlas.
     dedicatedRetryKeys.add(key);
     this.installErAtlasRetry();
-    this.load.atlas(key, `${atlasUrlBase}.png`, `${atlasUrlBase}.json`);
+    this.load.atlas(key, pngUrl, jsonUrl);
     // ER: a few ER-custom sprites shipped without alpha (flat opaque background),
     // so they render inside a coloured box. Key the background out once the atlas
     // texture finishes loading. No-ops for keys/sprites that don't need it.
@@ -791,6 +793,12 @@ export class BattleScene extends SceneBase {
       const urls = this.erAtlasUrlsByKey.get(key);
       if (!urls || this.textures.exists(key)) {
         this.erAtlasRetrying.delete(key);
+        return;
+      }
+      const httpStatus = (file as unknown as { xhrLoader?: { status?: number } }).xhrLoader?.status;
+      if (httpStatus === 404) {
+        this.erAtlasRetrying.delete(key);
+        recordAssetDiag("error", key, `permanent 404 atlas url=${urls.png}`);
         return;
       }
       const isRetriedFile = typeof file.url === "string" && file.url.includes("cb=");
@@ -3857,7 +3865,7 @@ export class BattleScene extends SceneBase {
     // lives under `bw/`, so the default `${key}.mp3` on-demand fetch would 404. Look its
     // real filename up so this first play load-then-plays seamlessly. Desktop preloads every
     // track (deferredBgmFile is undefined), so the load call is byte-identical there.
-    const deferredBgmFile = shouldUseMobileBootMitigations() ? ER_MOBILE_DEFERRED_BGM_FILES.get(bgmName) : undefined;
+    const deferredBgmFile = ER_MOBILE_DEFERRED_BGM_FILES.get(bgmName);
     if (deferredBgmFile) {
       this.loadBgm(bgmName, deferredBgmFile);
     } else {
@@ -4046,7 +4054,7 @@ export class BattleScene extends SceneBase {
     // cached the first time it's requested here as an SE-style sound. Load-then-play it instead
     // of failing silently (which would also strand the just-paused BGM). Once cached, the retry
     // takes the normal path below. Desktop preloads every track, so this branch never runs there.
-    const deferredBgmFile = shouldUseMobileBootMitigations() ? ER_MOBILE_DEFERRED_BGM_FILES.get(soundName) : undefined;
+    const deferredBgmFile = ER_MOBILE_DEFERRED_BGM_FILES.get(soundName);
     if (deferredBgmFile && !this.cache.audio.exists(soundName)) {
       this.loadBgm(soundName, deferredBgmFile);
       this.load.once(Phaser.Loader.Events.COMPLETE, () => {

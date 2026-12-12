@@ -27,6 +27,7 @@ import { resolveErBiomeBackground, selectErBiomeBackgroundSetIndex } from "#data
 import { erBiomeRoutingActive } from "#data/elite-redux/er-biome-routing";
 import { getErBiomeRule } from "#data/elite-redux/er-biome-rules";
 import { getErBiomeStartWave } from "#data/elite-redux/er-biome-structure";
+import { ensureErBiomeBackgroundLoaded } from "#data/elite-redux/er-deferred-assets";
 import { isErBattleFormCustomSpecies } from "#data/elite-redux/er-generic-pool-bans";
 import { withoutImmediateTrainerRepeat } from "#data/elite-redux/er-generic-trainer-run-state";
 import { isErLockedSpecies } from "#data/elite-redux/er-locked-species";
@@ -332,6 +333,26 @@ export class Arena {
 
   private applyBgTexture(): void {
     const background = this.getResolvedBg();
+    const textures = globalScene?.textures;
+    if (textures && typeof textures.exists === "function" && !textures.exists(background.textureKey)) {
+      const fallbackKey = `${getBiomeKey(this.biomeId)}_bg`;
+      if (textures.exists(fallbackKey)) {
+        for (const sprite of [globalScene.arenaBg, globalScene.arenaBgTransition]) {
+          sprite.setTexture(fallbackKey);
+          sprite.pipelineData = {
+            ...sprite.pipelineData,
+            ignoreTimeTint: false,
+          };
+        }
+      }
+      ensureErBiomeBackgroundLoaded(globalScene, background.textureKey, () => {
+        if (globalScene.arena === this && this.getResolvedBg().textureKey === background.textureKey) {
+          this.applyBgTexture();
+        }
+      });
+      this.lastBgTextureKey = fallbackKey;
+      return;
+    }
     for (const sprite of [globalScene.arenaBg, globalScene.arenaBgTransition]) {
       sprite.setTexture(background.textureKey);
       sprite.pipelineData = {

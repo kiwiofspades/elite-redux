@@ -24,6 +24,7 @@
 import { globalScene } from "#app/global-scene";
 import { allMoves } from "#data/data-lists";
 import { ER_BIOME_SHOP_SLOTS } from "#data/elite-redux/er-biome-economy";
+import { ensureBiomeShopKeeperLoaded } from "#data/elite-redux/er-deferred-assets";
 import { getFunModeConfig } from "#data/elite-redux/er-fun-mode";
 import { addItemIconSprite } from "#data/elite-redux/er-item-icon";
 import { queryMoodySceneEffects } from "#data/elite-redux/moody/moody-scene-adapter";
@@ -378,6 +379,11 @@ export class BiomeShopUiHandler extends UiHandler {
       this.keeper.setScale(sh > maxH ? maxH / sh : 1);
     } else {
       this.keeper.setVisible(false);
+      ensureBiomeShopKeeperLoaded(globalScene, key, () => {
+        if (this.active) {
+          this.setKeeper(biome);
+        }
+      });
     }
   }
 

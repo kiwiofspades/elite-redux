@@ -20,6 +20,7 @@ import { starterColors } from "#app/global-vars/starter-colors";
 import { allSpecies } from "#data/data-lists";
 import { dexAbilityId } from "#data/elite-redux/er-ability-position-map";
 import { ER_CUSTOM_SPECIES_WEIGHTS } from "#data/elite-redux/er-custom-species-weights";
+import { hasErIconTexture, resolveErIconAtlasKey, resolveErIconFrame } from "#data/elite-redux/er-icon-atlas";
 import { ER_ID_MAP } from "#data/elite-redux/er-id-map";
 import type { ErSpeciesDraft } from "#data/elite-redux/er-species";
 import { ER_SPECIES } from "#data/elite-redux/er-species";
@@ -417,7 +418,10 @@ export class ErCustomSpecies extends PokemonSpecies {
     if (!slug) {
       return super.getIconAtlasKey(_formIndex, _shiny, _variant);
     }
-    return `er_icon__${slug}`;
+    if (ErCustomSpecies._iconFromFront.has(this.speciesId)) {
+      return `er_icon__${slug}`;
+    }
+    return resolveErIconAtlasKey(slug);
   }
 
   /**
@@ -433,9 +437,10 @@ export class ErCustomSpecies extends PokemonSpecies {
     if (!slug) {
       return super.getIconId(female, formIndex, shiny, variant);
     }
-    // Both the bespoke icon atlas and the front sprite atlas expose "0001.png" as
-    // their first frame, so icon-from-front species resolve here unchanged.
-    return "0001.png";
+    if (ErCustomSpecies._iconFromFront.has(this.speciesId)) {
+      return "0001.png";
+    }
+    return resolveErIconFrame(slug);
   }
 
   /**
@@ -505,7 +510,10 @@ export class ErCustomSpecies extends PokemonSpecies {
       // species (Regitube) load the FRONT atlas under the icon key so the icon
       // never depends on a bespoke icon.png that may lack the 0001.png frame.
       const iconKey = `er_icon__${slug}`;
-      if (!globalScene.textures.exists(iconKey)) {
+      const hasIcon = ErCustomSpecies._iconFromFront.has(this.speciesId)
+        ? globalScene.textures.exists(iconKey)
+        : hasErIconTexture(slug);
+      if (!hasIcon) {
         globalScene.loadPokemonAtlas(
           iconKey,
           ErCustomSpecies.getIconAtlasSourcePath(this.speciesId) ?? `elite-redux/${slug}/icon`,
@@ -546,7 +554,10 @@ export class ErCustomSpecies extends PokemonSpecies {
     const slug = ErCustomSpecies._spriteSlugs.get(this.speciesId);
     if (slug) {
       const iconKey = `er_icon__${slug}`;
-      if (!globalScene.textures.exists(iconKey)) {
+      const hasIcon = ErCustomSpecies._iconFromFront.has(this.speciesId)
+        ? globalScene.textures.exists(iconKey)
+        : hasErIconTexture(slug);
+      if (!hasIcon) {
         globalScene.loadPokemonAtlas(
           iconKey,
           ErCustomSpecies.getIconAtlasSourcePath(this.speciesId) ?? `elite-redux/${slug}/icon`,

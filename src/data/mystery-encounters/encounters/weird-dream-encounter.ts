@@ -2,6 +2,7 @@ import { globalScene } from "#app/global-scene";
 import { allSpecies, modifierTypes } from "#data/data-lists";
 import { abilityQuery, ENGINE_QUERY } from "#data/elite-redux/ability-studio/runtime-capabilities";
 import { coopAllowAccountWrite } from "#data/elite-redux/coop/coop-account-gate";
+import { createEvoBgVideo } from "#data/elite-redux/er-deferred-assets";
 import { isErGenericPoolBanned } from "#data/elite-redux/er-generic-pool-bans";
 import { getLevelTotalExp } from "#data/exp";
 import type { PokemonSpecies } from "#data/pokemon-species";
@@ -712,7 +713,7 @@ function doShowDreamBackground() {
   transformationContainer.add(transformationStaticBg);
   transformationStaticBg.setVisible(true);
 
-  const transformationVideoBg: Phaser.GameObjects.Video = globalScene.add.video(0, 0, "evo_bg").stop();
+  const transformationVideoBg: Phaser.GameObjects.Video = createEvoBgVideo(globalScene).stop();
   transformationVideoBg.setLoop(true);
   transformationVideoBg.setOrigin(0, 0);
   transformationVideoBg.setScale(0.4359673025);
