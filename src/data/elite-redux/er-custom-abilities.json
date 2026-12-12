@@ -1080,6 +1080,71 @@
     "rules": [],
     "version": 2
   },
+  "ice-aspect": {
+    "componentRules": [
+      {
+        "chance": 100,
+        "conditionLogic": "all",
+        "conditions": [
+          {
+            "abilityId": 5571,
+            "attrIndex": 0,
+            "attrType": "DamageReductionAbAttr",
+            "kind": "event"
+          }
+        ],
+        "effects": [
+          {
+            "abilityId": 5571,
+            "attrIndex": 0,
+            "attrType": "DamageReductionAbAttr"
+          }
+        ],
+        "hook": {
+          "abilityId": 5571,
+          "attrIndex": 0,
+          "attrType": "DamageReductionAbAttr"
+        },
+        "key": "a5571-0",
+        "prerequisiteHooks": []
+      }
+    ],
+    "composition": [
+      {
+        "chance": 100,
+        "do": [
+          {
+            "block": "effect.set-weather",
+            "params": {
+              "weather": "HAIL"
+            }
+          },
+          {
+            "block": "effect.arena-tag",
+            "params": {
+              "side": "holder-side",
+              "tag": "Aurora Veil"
+            }
+          }
+        ],
+        "if": [],
+        "key": "hail-and-veil",
+        "when": {
+          "block": "event.on-entry"
+        }
+      }
+    ],
+    "description": "On entry, summons hail and sets Aurora Veil on its side. Halves damage taken by Special moves, Does NOT double SpDef.",
+    "flags": {},
+    "generation": 9,
+    "id": 20044,
+    "includes": [],
+    "mechanics": [],
+    "modifiers": [],
+    "name": "Ice Aspect",
+    "rules": [],
+    "version": 2
+  },
   "lightning-aspect-edited": {
     "componentRules": [
       {
